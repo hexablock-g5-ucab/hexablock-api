@@ -4,6 +4,8 @@ description: Implement an approved use case through the harness loop (audit, app
 ---
 # implement-use-case
 
+Before implementing, the tests for the UC must exist and have a recorded red run (`test-writer`, `harness/rules/testing.md`); if they do not, run `test-writer` first.
+
 1. Refuse to start if the UC status is not `Approved`.
 2. Fill `harness/templates/phase_prompt_template.md` for this UC and run the pre-implementation checklist.
 3. Wait for explicit approval of the file list and test list.
