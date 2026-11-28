@@ -72,6 +72,12 @@ npm run build
 
 [CI](.github/workflows/ci.yml) starts PostgreSQL. The starter HTTP test calls the root route. Database-backed tests should cover repeated progress updates, isolation by user and game, authorization for level updates and level publication.
 
+### Testing
+
+Good tests protect against regressions, resist refactoring, give fast feedback and stay maintainable.
+Specs reach use cases and policies through a Testing API in `test/testing-api/`.
+The [testing rules](harness/rules/testing.md) are the single source for humans and agents.
+
 ## Deployment
 
 The [Dockerfile](Dockerfile) runs on [Railway](https://railway.com), with a [Neon](https://neon.com) PostgreSQL database. Set the variables in the Railway dashboard and never commit their values.

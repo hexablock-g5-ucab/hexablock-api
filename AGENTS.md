@@ -38,7 +38,7 @@ Read the [assessed scope](docs/specs/requirements.md), the relevant use case und
 
 1. Start behaviour changes from an approved use case. Name the acceptance checks and unresolved decisions. Use the existing [phase workflow](harness/README.md) for implementation approval.
 2. Branch from `develop` and open pull requests against `develop`; `main` only receives the release pull request. Keep a PR to one outcome. Ask before adding dependencies or changing a shared contract. Humans own the architectural decisions, review, commits and pushes unless explicitly delegated.
-3. Use Arrange–Act–Assert and `should_<result>_when_<condition>`. The reviewer checks one main flow, a boundary case and the relevant architecture constraint. Record actual results and anything untested.
+3. Follow the [testing rules](harness/rules/testing.md). The reviewer checks one main flow, a boundary case and the relevant architecture constraint. Record actual results and anything untested.
 4. Update the README and editable diagrams if the design changes. For significant AI use, add a task entry and index it in [AI_USAGE.md](AI_USAGE.md). Entries are numbered sequentially: before merging, take the next free number on `develop`. Link the PR, distinguish generated work from human changes, and use only the model identifier actually reported by the tool.
 
 ## Verification
