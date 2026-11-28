@@ -1,0 +1,9 @@
+node_modules
+dist
+.git
+coverage
+# Patterns without `**/` match only at the root, and prisma/ and src/ are copied.
+.env*
+**/.env*
+*.tsbuildinfo
+**/*.tsbuildinfo
