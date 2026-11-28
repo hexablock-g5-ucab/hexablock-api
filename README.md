@@ -19,7 +19,7 @@ docker compose up -d db
 npm run start:dev
 ```
 
-On macOS or Linux use `cp .env.example .env` for the first step. The [local root route](http://localhost:3000/) runs the starter smoke check. The first database feature should commit the reviewed migration and dependency lockfile before CI switches to `npm ci`.
+On macOS or Linux use `cp .env.example .env` for the first step. The API reads `.env` at startup and stops if a [required variable](#deployment) is missing. The [local root route](http://localhost:3000/) runs the starter smoke check. The first database feature should commit the reviewed migration and dependency lockfile before CI switches to `npm ci`.
 
 ## Architecture and class model
 
@@ -51,7 +51,7 @@ The [client engine](https://github.com/hexablock-g5-ucab/hexablock-app) owns gam
 | Personal progress | GET and PUT /progress/{gameId} for the authenticated player |
 | Scores and rankings | POST /games/{gameId}/scores, GET /games/{gameId}/leaderboard with optional levelId |
 | Sort level catalogue | GET /games/{gameId}/levels, admin PUT /games/{gameId}/levels/{levelId} |
-| API exploration | Swagger UI at /api/docs when configured |
+| API exploration | Swagger UI at /docs |
 
 Progress sync keeps the best score and the union of completed levels, and merges each game's own JSON data with a per-game policy. Scores carry moves and elapsed time so each game can rank by its own strategy. A published Sort level must retain its board and spec through PostgreSQL. [Progress use case](docs/specs/use-cases/UC-101-sync-progress.md) · [Prisma model](prisma/schema.prisma)
 
@@ -71,6 +71,64 @@ npm run build
 ```
 
 [CI](.github/workflows/ci.yml) starts PostgreSQL. The starter HTTP test calls the root route. Database-backed tests should cover repeated progress updates, isolation by user and game, authorization for level updates and level publication.
+
+## Deployment
+
+The [Dockerfile](Dockerfile) runs on [Railway](https://railway.com), with a [Neon](https://neon.com) PostgreSQL database. Set the variables in the Railway dashboard and never commit their values.
+
+| Variable         | Required | Value                                                    |
+| ---------------- | -------- | -------------------------------------------------------- |
+| `DATABASE_URL`   | Yes      | Neon **direct** connection string with `sslmode=require` |
+| `JWT_SECRET`     | Yes      | Random string, at least 32 characters in production      |
+| `JWT_EXPIRES_IN` | No       | Token lifetime, default `1h`                             |
+| `PORT`           | No       | Default `3000`. Railway sets it, so leave it unset there |
+| `NODE_ENV`       | No       | The image sets `production`                              |
+
+The container checks these before migrating and the API checks them again at startup. Both stop with a message that names the variable, never its value. One way to generate a secret:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+### Neon direct URL
+
+1. Create a project in the Neon console and select **Connect** on its dashboard.
+2. Turn **Connection pooling** off and copy the connection string.
+3. Check that the host name has no `-pooler` suffix and that the query string includes `sslmode=require`.
+
+The direct connection is required because `prisma migrate deploy` uses the same `DATABASE_URL` as the API.
+
+### Docker start sequence
+
+The container runs as the non-root `node` user, in this order:
+
+1. `node dist/infrastructure/config/check-env.js` checks the environment.
+2. `prisma migrate deploy` applies the committed migrations.
+3. `node dist/main` starts the API.
+
+No pre-deploy or start command is needed. A failed check stops before the database is touched, and a failed migration stops before the API starts.
+
+To try the image against the local Compose database, export a `JWT_SECRET` of at least 32 characters in your shell and run:
+
+```sh
+docker compose up -d db
+docker build -t hexablock-api .
+docker run --rm -p 3000:3000 -e JWT_SECRET -e DATABASE_URL=postgresql://hexablock:hexablock@host.docker.internal:5432/hexablock hexablock-api
+```
+
+On Linux add `--add-host=host.docker.internal:host-gateway`. Then open `http://localhost:3000/health` and the Swagger UI at `http://localhost:3000/docs`.
+
+`GET /health` answers `200 {"status":"ok"}` without querying the database, so it shows that the process is up, not that the database is reachable.
+
+### Railway
+
+1. Create a project with **Deploy from GitHub repo** and pick the branch to deploy. Railway uses the Dockerfile in the repository root. Leave the start and pre-deploy commands empty.
+2. Under **Variables** add `DATABASE_URL` and `JWT_SECRET`.
+3. In the service settings set **Healthcheck Path** to `/health`.
+4. In the service settings check that **Restart Policy** is **On Failure**, Railway's default.
+5. Under **Settings > Networking** select **Generate Domain**.
+
+These settings live in the dashboard because Railway has [deprecated config as code](https://docs.railway.com/config-as-code): new services cannot use a `railway.json` file.
 
 ## AI usage, contributing and license
 
