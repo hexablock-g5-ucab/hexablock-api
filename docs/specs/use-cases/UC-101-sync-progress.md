@@ -17,8 +17,8 @@
 1. Client sends `PUT /progress/{gameId}` with `bestScore`, optional game-specific `data` and optional per-level progress `levels` (each with `levelId`, `bestScore`, optional `completedAt` and optional `data`).
 2. System validates the gameId and the body.
 3. System loads the stored progress of the authenticated player for that gameId, or empty progress if none is stored.
-4. System merges the incoming progress into the stored progress (BR-101-2) and stores the result.
-5. System returns the merged progress.
+4. System merges the incoming progress into the stored progress (BR-101-2) and stores the result. Steps 3 and 4 are one atomic update (BR-101-5).
+5. System returns the stored progress.
 
 ## Alternative flows
 
@@ -41,7 +41,12 @@
   - game `data` and level `data` are merged by the `IProgressMergePolicy` registered for the gameId. The default is `KeepLatestDataPolicy`: non-empty incoming data replaces stored data, and absent or empty (`{}`) incoming data keeps the stored data, so a fresh install that syncs `{}` before pulling never wipes the server's data.
 - **BR-101-3:** synchronising the same progress twice gives the same stored result (idempotent).
 - **BR-101-4:** progress is always scoped to the authenticated player and the gameId. Data of another player or another game is never read, changed or returned (statement 3.6).
+- **BR-101-5:** concurrent syncs of the same player and game are applied one after another: each merge starts from the result of the previous one, so no sync loses progress, game and level `data` included.
 
 ## Open questions
 
-- Concurrent syncs of the same player and game must not lose progress. The persistence adapter enforces this; its PR tests it. The adapter PR may change the port from separate `find` and `save` to a single transactional update, so that policy-merged `data` is also safe.
+None.
+
+## Decisions
+
+- **Concurrent syncs (2026-11-29, Daniel):** the port replaces `save` with `update(userId, gameId, change)`, an atomic read-merge-write (BR-101-5). A monotonic upsert alone (max score, earliest completion) was rejected: it keeps scores and completions but lets `data` fall back to a stale value. For example, one device raises `bestScore` and sends no `data` while another sends new `data`; the later write then restores the old `data` or the old score. The Prisma adapter implements `update` in one transaction with a row lock, and its PR tests the overlap against PostgreSQL.
