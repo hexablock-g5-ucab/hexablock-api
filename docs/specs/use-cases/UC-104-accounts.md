@@ -38,8 +38,8 @@
 
 - **A1 (register step 2, log in step 2):** the input is invalid or blank → 400 problem+json, no account created, no token issued.
 - **A2 (register step 3):** the email is already registered, also when another registration for it is running at the same time → 409 problem+json, no second account.
-- **A3 (log in step 3):** the email is unknown or the password is wrong → 401 problem+json, the same response in both cases.
-- **A4 (read profile precondition):** missing or expired token → 401 problem+json.
+- **A3 (log in step 3):** the email is unknown or the password is wrong → 401 problem+json with `WWW-Authenticate: Bearer`, the same response in both cases.
+- **A4 (read profile precondition):** missing, malformed or expired token, or one not signed by the server → 401 problem+json with `WWW-Authenticate: Bearer`.
 - **A5 (read profile step 3):** the token is valid but its account no longer exists → 401 problem+json with `WWW-Authenticate: Bearer`, so the client logs in again.
 
 ## Postconditions
@@ -68,13 +68,16 @@ The HTTP boundary checks format and length. The application rules hold for any c
 | Register `password`    | String, at least 8 characters, at most 72 bytes in UTF-8                       | Not empty, unchanged            |
 | Register `displayName` | Trimmed first, then not empty and at most 50 characters                        | Trimmed, not blank              |
 | Log in `email`         | Email format                                                                   | Trimmed, lower-cased, not blank |
-| Log in `password`      | Not empty                                                                      | Not empty, unchanged            |
+| Log in `password`      | Not empty, at most 72 bytes in UTF-8                                           | Not empty, unchanged            |
 | Any other body field   | Rejected                                                                       | Ignored                         |
 
-Errors are `application/problem+json`, never echo the submitted value, and fall in these categories: invalid input (400), unauthenticated (401), conflict (409). The HTTP mapping arrives with the controller.
+Errors are `application/problem+json`, never echo the submitted value, and fall in these categories: invalid input (400), unauthenticated (401), conflict (409). `ProblemDetailsFilter` maps each `DomainError` kind to its status, and every 401 carries `WWW-Authenticate: Bearer` (RFC 9110).
+
+## Resolved questions
+
+- **72-byte limit at log in (auth part 2):** bcrypt reads only the first 72 bytes, so it would accept a correct 72-byte password followed by extra characters. The log in DTO rejects a password over 72 bytes with 400, which reveals nothing about accounts because no stored password is longer. The bcrypt adapter also never matches such a password and still does one comparison (BR-104-4), and refuses to hash one, for callers that do not go through HTTP.
 
 ## Open questions
 
-- Log in has no 72-byte limit. bcrypt reads only the first 72 bytes, so it would accept a correct 72-byte password followed by extra characters. To be handled in the bcrypt adapter, in auth part 2.
 - A display name made of invisible characters (for example U+200B), or containing control characters or newlines, is accepted and would look blank or broken on the leaderboard.
 - Registration answers 409 for a taken email, so it reveals which emails have an account. BR-104-4 protects log in only.
