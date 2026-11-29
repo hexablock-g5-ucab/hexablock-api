@@ -52,3 +52,45 @@ See the [class model](diagrams/README.md), [assessment scope](specs/requirements
 
 - After PR #21 merges: rebase on `develop`, remove `KNOWN_VIOLATIONS` and its test.
 - Auth part 2: bcrypt and JWT adapters (including the 72-byte limit at login), guard, controller and mapping of `DomainError` to problem+json.
+
+## Phase 02 — Auth part 2: adapters, guard and wiring (UC-104) · 2026-11-29
+
+### What changed
+
+- `POST /auth/register`, `POST /auth/login` and `GET /me` work end to end instead of answering 501.
+- bcrypt (cost 12) with a dummy hash prepared at startup: an unknown email, a wrong password and an over-long password each cost one comparison.
+- JWT (HS256, pinned on verify) through `TokenService.sign` and the new `verify`; `JwtAuthGuard` uses the port, as drawn in `05-api.mmd`.
+- `PrismaUserRepository` maps rows field by field and turns `P2002` into `EmailAlreadyRegisteredError` (409).
+- `ProblemDetailsFilter` maps `DomainError` kinds to 400, 409, 401 and 404, and adds `WWW-Authenticate: Bearer` to every 401.
+- The login DTO rejects passwords over 72 UTF-8 bytes (UC-104 open question 1, resolved).
+
+### Files touched
+
+- `src/infrastructure/security`, `src/infrastructure/prisma`, `src/modules`
+- `src/interfaces/http/auth`, `src/interfaces/http/filters`
+- `src/application/ports/token-service.port.ts`, `src/application/ports/password-hasher.port.ts`, `src/application/use-cases/auth/auth-use-case.tokens.ts`
+- `test/auth.e2e-spec.ts`, `test/helpers`, `test/jest-e2e.json`, `test/api-contract.e2e-spec.ts`, `test/architecture`
+- `docs/specs/use-cases/UC-104-accounts.md`, `README.md`
+
+### Verification
+
+- lint, build, `tsc --noEmit`: passed
+- tests: 126 unit and 29 e2e passed; red runs and mutation check in [AI-015](ai-log/AI-015.md)
+- manual check: built app with Docker PostgreSQL; login medians 225.6 ms (unknown email), 225.9 ms (wrong password), 233.4 ms (correct)
+
+### New tests
+
+- Listed in [AI-015](ai-log/AI-015.md).
+
+### Limitations
+
+- UC-104 is still a draft; the team marks it `Approved` before merge.
+- No automated test of the database unique index under concurrent registration, pending the professor's answer on integration tests.
+- `npm run start:dev` needs `JWT_SECRET` in the shell until PR #23 loads `.env`.
+- `passport`, `passport-jwt` and `@nestjs/passport` are installed and unused.
+
+### Next recommended phase
+
+- After PR #21 merges: rebase, pass `NestLogAdapter` to `withLogging` in `auth.module.ts`, and remove `KNOWN_VIOLATIONS`.
+- After PR #23 merges: replace `readJwtConfig` with `loadEnv`.
+- Protect the progress and score routes with the exported `JwtAuthGuard`.
