@@ -1,6 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { RegisterRequestDto } from './auth.dto';
+import { LoginRequestDto, RegisterRequestDto } from './auth.dto';
 
 async function passwordErrors(password: string) {
   const dto = plainToInstance(RegisterRequestDto, {
@@ -52,6 +52,52 @@ describe('UC-104 Register, log in and read the player profile', () => {
       expect(errors).toHaveLength(1);
       expect(errors[0].constraints).toHaveProperty('minLength');
     });
+  });
+
+  async function loginPasswordErrors(password: string) {
+    const dto = plainToInstance(LoginRequestDto, {
+      email: 'player@example.com',
+      password,
+    });
+    const errors = await validate(dto);
+    return errors.filter((error) => error.property === 'password');
+  }
+
+  describe('LoginRequestDto password', () => {
+    // Validation contract: log in password
+    it.each([
+      ['72 ASCII characters (72 bytes)', 'a'.repeat(72)],
+      ['36 "ñ" (72 bytes)', 'ñ'.repeat(36)],
+      ['18 emoji (72 bytes)', '😀'.repeat(18)],
+    ])(
+      'should_accept_login_password_when_it_is_%s',
+      async (_case, password) => {
+        // Act
+        const errors = await loginPasswordErrors(password);
+
+        // Assert
+        expect(errors).toEqual([]);
+      },
+    );
+
+    // A1, UC-104 open question 1: no stored password is longer than 72 bytes.
+    it.each([
+      ['73 ASCII characters (73 bytes)', 'a'.repeat(73)],
+      ['37 "ñ" (74 bytes)', 'ñ'.repeat(37)],
+      ['19 emoji (76 bytes)', '😀'.repeat(19)],
+    ])(
+      'should_reject_login_password_when_it_is_%s',
+      async (_case, password) => {
+        // Act
+        const errors = await loginPasswordErrors(password);
+
+        // Assert
+        expect(errors).toHaveLength(1);
+        expect(errors[0].constraints).toEqual({
+          maxUtf8Bytes: 'password must be at most 72 bytes when UTF-8 encoded',
+        });
+      },
+    );
   });
 
   async function validateDisplayName(displayName: unknown) {

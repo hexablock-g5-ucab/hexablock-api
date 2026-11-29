@@ -25,23 +25,11 @@ const VALID_LEVEL = {
   spec: { goal: { type: 'score', target: 500 } },
 };
 
-/** Every route of the v6.3 contract, with a body that passes validation. */
+/**
+ * Every route of the v6.3 contract not implemented yet, with a body that passes
+ * validation. The auth routes are covered by auth.e2e-spec.ts.
+ */
 const ROUTES: RouteCase[] = [
-  {
-    method: 'post',
-    path: '/auth/register',
-    body: {
-      email: 'player@example.com',
-      password: 'correct-horse',
-      displayName: 'Player',
-    },
-  },
-  {
-    method: 'post',
-    path: '/auth/login',
-    body: { email: 'player@example.com', password: 'correct-horse' },
-  },
-  { method: 'get', path: '/me' },
   { method: 'get', path: '/progress/hexa-lines' },
   {
     method: 'put',
