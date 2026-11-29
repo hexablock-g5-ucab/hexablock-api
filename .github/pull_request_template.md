@@ -9,6 +9,8 @@ Refs: UC-xxx, FR-xxx
 - [ ] Unit tests
 - [ ] Integration tests
 - [ ] Manual check on a device / Swagger (attach screenshot or GIF)
+- [ ] Mutation check (`harness/rules/testing.md`; rule broken → tests that failed):
+- [ ] Test doubles: which mocks or fakes were used and why:
 
 ## AI usage
 

@@ -75,7 +75,7 @@ npm run build
 ### Testing
 
 Good tests protect against regressions, resist refactoring, give fast feedback and stay maintainable.
-Specs reach use cases and policies through a Testing API in `test/testing-api/`.
+Specs reach use cases and policies through a Testing API in `test/testing-api/`, with test data from Object Mothers in `test/mothers/`.
 The [testing rules](harness/rules/testing.md) are the single source for humans and agents.
 
 ## Deployment

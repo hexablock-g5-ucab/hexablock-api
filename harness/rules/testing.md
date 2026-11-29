@@ -21,51 +21,123 @@ From Khorikov, _Unit Testing Principles, Practices and Patterns_, ch. 2-4:
 - Test observable behaviour (the "what"), never implementation (the "how"): no test per method, no assertions on private members or on the order of internal calls.
 - A use case has one public method, so its tests are its main flow, alternative flows and business rules.
 - Domain objects are tested through their public behaviour.
+- Domain-service tests and application-service tests go in separate suites.
+- Security aspects (guards) are tested with the same architecture: clean test, Testing API and Object Mother.
 
 ## Shape of a test
 
 - Given / When / Then, written as the `// Arrange`, `// Act` and `// Assert` comments.
 - Exactly one action per test. Success and error are separate tests.
-- Expectations only in Assert.
+- Assert is made of `then*` calls on the Testing API.
 
 ## Names
 
 - `describe('UC-xxx <title>')` and `it('should_<business outcome>_when_<business condition>')`, in business language that a non-programmer can read.
 - A comment maps each test to its flow or rule id (`A1`, `BR-103-2`...).
 
-## Testing API
+## Three layers
+
+Each layer has one responsibility:
+
+| Layer         | Responsibility    | Form                                                                      |
+| ------------- | ----------------- | ------------------------------------------------------------------------- |
+| Clean test    | The specification | A spec that reads as given, when, then                                    |
+| Testing API   | The scenario      | A class `XTestAPI` in `test/testing-api/`; instance methods return `this` |
+| Object Mother | The data          | A class `XMother` in `test/mothers/`; static methods                      |
+
+### Testing API
 
 From Robert C. Martin, _Clean Architecture_, ch. 28, "The Test Boundary":
 
 - Tests never construct use cases, policies or fakes directly. They go through `test/testing-api/<feature>.testing-api.ts`.
-- It is a fluent builder: `given*` and `with*` methods return the builder, and a `when*` method runs the action and returns the outcome.
-- Test data comes from Object Mothers or builders in the same folder.
-- When a constructor or signature changes, only the Testing API changes.
+- `given*` methods configure the scenario, `when*` methods run the system under test and `then*` methods hold the assertions (`expect`).
+- So a spec contains no `expect`, no mock and no `new`, except the `new XTestAPI()` that starts the scenario.
+- `given*` and `then*` return `this`. A synchronous `when*` returns `this`; an async one returns `Promise<this>`.
+- A `when*` that can fail keeps the error, and a `then*` asserts on it.
+- When a constructor or signature changes, only the Testing API and the Mothers change.
 
-Example for levels (imports omitted; the names are illustrative where the code is not merged yet):
+A `then*` cannot be chained on a `Promise`, so await the chain first:
 
 ```ts
-// test/testing-api/levels.testing-api.ts
-export function givenAdmin(): LevelsScenario {
-  return new LevelsScenario();
+const api = await new XTestAPI().givenSomething().whenSomethingHappens();
+api.thenTheOutcomeIsVisible();
+```
+
+### Object Mother
+
+- It encapsulates every `new` and every literal of test data.
+- It creates only aggregate roots and value objects, never an entity that lives inside an aggregate: there is a `GameProgressMother` and never a `LevelProgressMother`. Others are `LevelDefinitionMother`, `ScoreEntryMother` and `UserMother`.
+- It always returns data the domain accepts, with one exception: a clearly named method may return invalid request input, such as an invalid level spec for an error test. It never returns an invalid domain object.
+- Stored data and use-case input come from separate Mother methods. Never spread one object to build both.
+
+### Example: levels
+
+Imports are omitted; the names are illustrative where the code is not merged yet.
+
+```ts
+// test/mothers/level-definition.mother.ts
+export class LevelDefinitionMother {
+  /** A level as the repository already holds it. */
+  static publishedSortLevel(): LevelDefinition {
+    return LevelDefinition.create({
+      gameId: 'hexa-sort',
+      levelId: 'sort-001',
+      schemaVersion: 1,
+      version: 1,
+      order: 1,
+      difficulty: 'easy',
+      board: { shape: 'hexagon', radius: 3 },
+      spec: {
+        goal: { type: 'score', target: 500 },
+        colors: ['red', 'blue'],
+        seed: 42,
+      },
+    });
+  }
+
+  /** What the admin sends to publish that level with another seed. */
+  static changedSortPublication(): UpsertLevelInput {
+    return {
+      gameId: 'hexa-sort',
+      levelId: 'sort-001',
+      schemaVersion: 1,
+      order: 1,
+      difficulty: 'easy',
+      board: { shape: 'hexagon', radius: 3 },
+      spec: {
+        goal: { type: 'score', target: 500 },
+        colors: ['red', 'blue'],
+        seed: 99,
+      },
+    };
+  }
 }
 
-class LevelsScenario {
+// test/testing-api/levels.testing-api.ts
+export class LevelsTestAPI {
   private readonly repository = new InMemoryLevelRepository();
-  private levelId = 'sort-001';
+  private publication?: UpsertLevelInput;
+  private saved?: LevelDefinition;
 
-  withPublishedLevel(levelId: string): this {
-    this.levelId = levelId;
-    this.repository.seed(aSortLevel({ levelId, version: 1 }));
+  givenAPublishedSortLevel(): this {
+    this.repository.seed(LevelDefinitionMother.publishedSortLevel());
     return this;
   }
 
-  whenPublishing(spec: LevelSpec): Promise<LevelDefinition> {
-    const useCase = new UpsertLevelUseCase(this.repository, sortValidators());
-    return useCase.execute({
-      ...aSortLevel({ levelId: this.levelId }),
-      spec,
-    });
+  async whenTheAdminPublishesAChange(): Promise<this> {
+    const useCase = new UpsertLevelUseCase(
+      this.repository,
+      new Map([['hexa-sort', new SortLevelSpecValidator()]]),
+    );
+    this.publication = LevelDefinitionMother.changedSortPublication();
+    this.saved = await useCase.execute(this.publication);
+    return this;
+  }
+
+  thenTheChangeIsStoredAsRevision(version: number): this {
+    expect(this.saved).toMatchObject({ version, spec: this.publication?.spec });
+    expect(this.repository.stored('hexa-sort', 'sort-001')).toBe(this.saved);
+    return this;
   }
 }
 
@@ -73,40 +145,49 @@ class LevelsScenario {
 describe('UC-103 Read and publish level definitions', () => {
   // BR-103-7
   it('should_publish_a_new_revision_when_the_admin_changes_a_level', async () => {
-    // Arrange
-    const admin = givenAdmin().withPublishedLevel('sort-001');
-    const changedSpec = aSortSpec({ seed: 99 });
-
-    // Act
-    const saved = await admin.whenPublishing(changedSpec);
+    const api = await new LevelsTestAPI()
+      // Arrange
+      .givenAPublishedSortLevel()
+      // Act
+      .whenTheAdminPublishesAChange();
 
     // Assert
-    expect(saved).toMatchObject({ version: 2, spec: changedSpec });
+    api.thenTheChangeIsStoredAsRevision(2);
   });
 });
 ```
 
-`givenAdmin()` names the actor. The admin role itself is enforced by `AdminGuard`, so it is checked by `test:e2e`.
+The admin role is enforced by `AdminGuard`, not by this use case: the guard has its own suite, and `test:e2e` checks that the route uses it.
 
-## Speed and isolation
+## Test doubles and isolation
 
-- Unit tests use in-memory fakes for every port, a fixed clock and fixed seeds: no database, network or real time.
-- Database and HTTP are covered only by `test:e2e` and adapter integration tests, and only where the risk justifies it.
+- Tests never connect to a database or the network. The only exception is `test:e2e` and adapter integration tests, which cover the database and HTTP only where the risk justifies it.
+- Unit tests use a fixed clock and fixed seeds, never real time.
+- **Repositories:** in-memory fakes, checked by their state (current practice).
+- **Mocks:** for out-of-process dependencies whose call is the behaviour, such as an external API or a notifier. They live in the Testing API.
+- Verify that a call did not happen with `not.toHaveBeenCalled()`, never with `toHaveBeenCalledWith(..., 0)`.
+- **Mock library (proposal):** `jest-mock-extended`. It is a new dev dependency, so it is not installed until the team agrees.
+- Each PR that uses mocks says in its description how they were used.
 
 ## Assertions
 
 In order of preference:
 
 1. **Output-based:** assert on what the action returns.
-2. **State-based:** query the fake through its public queries, exposed by the Testing API.
+2. **State-based:** a `then*` method queries the fake through its public queries.
 3. **Interaction-based:** only for out-of-process side effects that are the behaviour itself.
 
-## Flow (TDD, recommended)
+## Flow (TDD)
 
-1. The `test-writer` agent writes the tests from the approved use case.
-2. Run them and see them fail (red) for the expected reason: missing behaviour, not a typo or a broken fixture.
-3. The `implementer` agent makes them pass (green).
-4. Refactor with the tests green.
+Required for new or changed use-case behaviour:
+
+1. The `test-writer` agent writes the tests from the approved use case. It writes only under `test/` and in spec files, never product code in `src/`.
+2. Run them and see them fail (red) for the expected reason: not a typo or a broken fixture. When the class under test does not exist yet, this first red is a compile or import failure.
+3. In that case, the `implementer` agent first adds a stub that throws `not implemented` and runs the tests again, so the red becomes a behavioural failure.
+4. The `implementer` agent writes the real implementation and makes the tests pass (green).
+5. Refactor with the tests green.
+
+**Existing behaviour:** when the behaviour already exists, break the rule by hand to see its test fail, then restore the code.
 
 **Regressions:** every bug fix starts with a test that reproduces it.
 
