@@ -10,3 +10,4 @@ type: context
 | P01 auth part 1 review fixes | 2026-11-29 | UC-104 / FR-015 | danielsaco098 | feat/d-auth-use-cases | #17 | in review |
 | P02 auth part 2: adapters, guard and wiring | 2026-11-29 | UC-104 / FR-015 | danielsaco098 | feat/d-auth-adapters | #24 | in review |
 | P03 progress part 2: Prisma adapter | 2026-11-29 | UC-101 / FR-016 | danielsaco098 | feat/d-progress-adapters | #25 | in review |
+| P04 leaderboard part 2: Prisma adapter and clock | 2026-11-29 | UC-102 / FR-017 | danielsaco098 | feat/d-leaderboard-adapters | — | in review |

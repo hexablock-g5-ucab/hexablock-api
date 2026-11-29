@@ -17,6 +17,8 @@ Updated in the PR that closes each phase (template: `harness/templates/handoff_u
 
 See the [class model](diagrams/README.md), [assessment scope](specs/requirements.md) and [AI-003](ai-log/AI-003.md). Review this documentation alongside the bootstrap PR. The next behaviour change starts with team approval of UC-101 and a PostgreSQL integration test. Commit the first migration and lockfile in the implementation work.
 
+Leaderboard part 2 (UC-102) · 2026-11-29: `PrismaScoreRepository` and `SystemClock` are added but not wired, so `LeaderboardController` still answers 501. Records, follow-ups and the next phase are in [AI-017](ai-log/AI-017.md).
+
 ## Phase 01 — Auth part 1, review fixes (UC-104) · 2026-11-29
 
 ### What changed
