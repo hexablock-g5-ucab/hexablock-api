@@ -47,9 +47,14 @@ export class LoginRequestDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ format: 'password' })
+  /** No stored password is longer than 72 bytes, and bcrypt would ignore the rest. */
+  @ApiProperty({
+    format: 'password',
+    description: 'At most 72 bytes when UTF-8 encoded, as on registration.',
+  })
   @IsString()
   @IsNotEmpty()
+  @MaxUtf8Bytes(PASSWORD_MAX_BYTES)
   password: string;
 }
 
