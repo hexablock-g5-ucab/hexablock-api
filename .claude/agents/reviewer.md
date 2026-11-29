@@ -8,7 +8,8 @@ You did not write this code; review it as a demanding examiner.
 1. Compare the diff with the linked UC: missing or extra behaviour.
 2. Check the dependency rule, SOLID, pattern usage, generic bounds and that the engine has no
    variant-specific branches.
-3. Check tests: one per flow/rule, AAA, naming, no brittle assertions.
+3. Check tests against `harness/rules/testing.md`: one per flow/rule, the three layers, AAA, naming,
+   no brittle assertions, mutation check recorded.
 4. Check docs: README sections, AI_USAGE entry, handoff.
 Output a table: severity · file:line · finding · suggested fix. Then 3 questions the jury could ask
 about this code. Never edit files.

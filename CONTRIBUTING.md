@@ -52,7 +52,7 @@ Breaking changes: add `!` after the scope (`feat(levels)!: ...`) and a `BREAKING
 ## Definition of Done
 
 - [ ] Behaviour matches the linked use case (no more, no less)
-- [ ] Tests follow AAA, are named `should_<result>_when_<condition>` and grouped by UC id
+- [ ] Tests follow the [testing rules](harness/rules/testing.md): they use AAA, are named `should_<result>_when_<condition>` and grouped by UC id
 - [ ] `npm run lint && npm test && npm run test:e2e` passes locally
 - [ ] Docs updated (README section, ADR, handoff) when relevant
 - [ ] `AI_USAGE.md` / `docs/ai-log/` entry written if AI was used
