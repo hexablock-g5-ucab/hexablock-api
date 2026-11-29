@@ -1,10 +1,20 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 
-/** AGENTS.md: domain and application stay free of Nest, Prisma, bcrypt and JWT libraries. */
+/** AGENTS.md: domain and application stay free of Nest, Prisma, bcrypt, JWT and Passport libraries. */
 const ROOT = join(__dirname, '..', '..');
 const GUARDED_LAYERS = ['src/domain', 'src/application'];
-const FORBIDDEN = ['@nestjs', '@prisma/client', 'bcrypt', 'jsonwebtoken'];
+const FORBIDDEN = [
+  '@nestjs',
+  '@prisma/client',
+  'bcrypt',
+  'jsonwebtoken',
+  'passport',
+  'passport-jwt',
+];
+
+/** AGENTS.md: only this folder imports `@prisma/client`. */
+const PRISMA_FOLDER = 'src/infrastructure/prisma';
 
 /** harness/rules/architecture_boundary.md: layers an inner layer must not import. */
 const OUTER_LAYERS: Record<string, string[]> = {
@@ -82,6 +92,8 @@ describe('Layer boundaries', () => {
       "export { Module } from '@nestjs/core';",
       "import { normalizeEmail } from '../../domain/users/email';",
       "import { something } from 'bcryptjs-not-listed';",
+      "import { Strategy } from 'passport-jwt';",
+      "import passport from 'passport';",
     ].join('\n');
 
     // Act
@@ -95,6 +107,8 @@ describe('Layer boundaries', () => {
       'jsonwebtoken',
       '@nestjs/jwt',
       '@nestjs/core',
+      'passport-jwt',
+      'passport',
     ]);
   });
 
@@ -145,6 +159,23 @@ describe('Layer boundaries', () => {
       '../../../interfaces/http/auth/auth.dto',
       '../../../modules/auth.module',
     ]);
+  });
+
+  it('should_import_prisma_client_only_in_infrastructure_prisma_when_scanning_src', () => {
+    // Act
+    const found = tsFiles(join(ROOT, 'src'))
+      .map(repoPath)
+      .filter((file) => !file.startsWith(`${PRISMA_FOLDER}/`))
+      .filter((file) =>
+        importedModules(readFileSync(join(ROOT, file), 'utf8')).some(
+          (specifier) =>
+            specifier === '@prisma/client' ||
+            specifier.startsWith('@prisma/client/'),
+        ),
+      );
+
+    // Assert
+    expect(found).toEqual([]);
   });
 
   it('should_find_no_outward_imports_when_scanning_domain_and_application', () => {
