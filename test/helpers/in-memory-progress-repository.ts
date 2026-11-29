@@ -1,11 +1,19 @@
-import type { ProgressRepository } from '../../src/application/ports/progress-repository.port';
+import type {
+  ProgressChange,
+  ProgressRepository,
+} from '../../src/application/ports/progress-repository.port';
 import type { GameId } from '../../src/domain/games/supported-games';
 import type { GameProgress } from '../../src/domain/progress/game-progress';
 
-/** Test double of the progress port, keyed by (userId, gameId). Records every call. */
+/**
+ * Test double of the progress port, keyed by (userId, gameId). Records every call.
+ * `update` is atomic like the real adapter must be: it reads, applies the change
+ * and writes before it returns, with no await in between, so overlapping
+ * updates of the same player and game run one after another.
+ */
 export class InMemoryProgressRepository implements ProgressRepository {
   readonly findCalls: { userId: string; gameId: GameId }[] = [];
-  readonly saveCalls: GameProgress[] = [];
+  readonly updateCalls: { userId: string; gameId: GameId }[] = [];
   private readonly rows = new Map<string, GameProgress>();
 
   find(userId: string, gameId: GameId): Promise<GameProgress | null> {
@@ -13,10 +21,24 @@ export class InMemoryProgressRepository implements ProgressRepository {
     return Promise.resolve(this.rows.get(key(userId, gameId)) ?? null);
   }
 
-  save(progress: GameProgress): Promise<void> {
-    this.saveCalls.push(progress);
-    this.rows.set(key(progress.userId, progress.gameId), progress);
-    return Promise.resolve();
+  update(
+    userId: string,
+    gameId: GameId,
+    change: ProgressChange,
+  ): Promise<GameProgress> {
+    this.updateCalls.push({ userId, gameId });
+    try {
+      const next = change(this.rows.get(key(userId, gameId)) ?? null);
+      if (next.userId !== userId || next.gameId !== gameId) {
+        throw new Error(
+          'A change cannot move progress to another player or game',
+        );
+      }
+      this.rows.set(key(userId, gameId), next);
+      return Promise.resolve(next);
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
   }
 
   /** Arrange helper: stores progress without recording a call. */

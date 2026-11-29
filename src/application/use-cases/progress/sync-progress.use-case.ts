@@ -14,7 +14,10 @@ export interface SyncProgressInput extends IncomingProgress {
   readonly gameId: GameId;
 }
 
-/** UC-101 main flow: merge the incoming progress into the stored progress. */
+/**
+ * UC-101 main flow: merge the incoming progress into the stored progress, as
+ * one atomic update so overlapping syncs never lose progress (BR-101-5).
+ */
 export class SyncProgressUseCase implements UseCase<
   SyncProgressInput,
   GameProgress
@@ -28,15 +31,15 @@ export class SyncProgressUseCase implements UseCase<
     private readonly policies: ReadonlyMap<GameId, IProgressMergePolicy>,
   ) {}
 
-  async execute(input: SyncProgressInput): Promise<GameProgress> {
+  execute(input: SyncProgressInput): Promise<GameProgress> {
     const { userId, gameId, ...incoming } = input;
-    const stored =
-      (await this.repository.find(userId, gameId)) ??
-      GameProgress.empty(userId, gameId);
     const policy = this.policies.get(gameId) ?? this.defaultPolicy;
 
-    const merged = stored.mergeMonotonic(incoming, policy);
-    await this.repository.save(merged);
-    return merged;
+    return this.repository.update(userId, gameId, (stored) =>
+      (stored ?? GameProgress.empty(userId, gameId)).mergeMonotonic(
+        incoming,
+        policy,
+      ),
+    );
   }
 }

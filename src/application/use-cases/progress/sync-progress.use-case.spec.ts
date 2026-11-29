@@ -101,6 +101,60 @@ describe('SyncProgressUseCase', () => {
     expect(repository.stored('user-b', 'hexa-sort')).toEqual(stored);
   });
 
+  // BR-101-5: two devices sync at the same time; each brings something new.
+  it('should_keep_what_each_sync_brings_when_two_syncs_of_the_same_game_overlap', async () => {
+    // Arrange
+    const { repository, useCase } = setup();
+    repository.seed(
+      GameProgress.create({
+        userId: 'user-b',
+        gameId: 'hexa-sort',
+        bestScore: 100,
+        data: { coins: 1 },
+        levels: [],
+      }),
+    );
+    const betterScore = input({
+      bestScore: 900,
+      data: undefined,
+      levels: [{ levelId: 'sort-001', bestScore: 900, completedAt: COMPLETED }],
+    });
+    const newData = input({
+      bestScore: 0,
+      data: { coins: 7 },
+      levels: [{ levelId: 'sort-002', bestScore: 300, completedAt: COMPLETED }],
+    });
+
+    // Act
+    await Promise.all([useCase.execute(betterScore), useCase.execute(newData)]);
+
+    // Assert
+    const stored = repository.stored('user-b', 'hexa-sort');
+    expect(stored?.bestScore).toBe(900);
+    expect(stored?.data).toEqual({ coins: 7 });
+    expect(
+      stored?.levels.map((level) => [level.levelId, level.completed]),
+    ).toEqual([
+      ['sort-001', true],
+      ['sort-002', true],
+    ]);
+  });
+
+  it('should_return_what_was_stored_when_another_sync_landed_first', async () => {
+    // Arrange
+    const { useCase } = setup();
+    const first = useCase.execute(input({ bestScore: 900, levels: undefined }));
+
+    // Act
+    const second = useCase.execute(
+      input({ bestScore: 100, data: undefined, levels: undefined }),
+    );
+
+    // Assert
+    await first;
+    expect((await second).bestScore).toBe(900);
+  });
+
   it('should_use_the_registered_policy_when_the_gameId_has_one', async () => {
     // Arrange
     const { repository, useCase } = setup(
@@ -177,11 +231,8 @@ describe('SyncProgressUseCase', () => {
     const result = await useCase.execute(input());
 
     // Assert
-    expect(repository.findCalls).toEqual([
+    expect(repository.updateCalls).toEqual([
       { userId: 'user-b', gameId: 'hexa-sort' },
-    ]);
-    expect(repository.saveCalls.map((p) => [p.userId, p.gameId])).toEqual([
-      ['user-b', 'hexa-sort'],
     ]);
     expect(repository.stored('user-a', 'hexa-sort')).toBe(playerA);
     expect(repository.stored('user-b', 'hexa-lines')).toBe(otherGame);
