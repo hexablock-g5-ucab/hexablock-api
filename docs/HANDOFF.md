@@ -94,3 +94,41 @@ See the [class model](diagrams/README.md), [assessment scope](specs/requirements
 - After PR #21 merges: rebase, pass `NestLogAdapter` to `withLogging` in `auth.module.ts`, and remove `KNOWN_VIOLATIONS`.
 - After PR #23 merges: replace `readJwtConfig` with `loadEnv`.
 - Protect the progress and score routes with the exported `JwtAuthGuard`.
+
+## Phase 03 — Progress part 2: Prisma adapter (UC-101) · 2026-11-29
+
+### What changed
+
+- `PrismaProgressRepository` implements the progress port. `find` reads the game row and its levels, filtered by player and gameId.
+- `update` runs in one interactive transaction:
+  - it inserts an empty row if none exists (`ON CONFLICT DO NOTHING`);
+  - it locks the row with `SELECT … FOR UPDATE`;
+  - it applies the change and writes the game row and only the changed levels.
+- Overlapping syncs of the same player and game run one after another (BR-101-5).
+- Stored `data` that is not a JSON object makes the read fail.
+
+### Files touched
+
+- `src/infrastructure/prisma/prisma-progress.repository.ts` and its spec
+- `test/helpers/stub-progress-prisma.ts`
+- `scripts/manual/progress-interleaving.ts`
+
+### Verification
+
+- lint, build, `tsc --noEmit`: passed
+- tests: 74 unit and 18 e2e passed; red runs and mutation check in [AI-016](ai-log/AI-016.md)
+- manual check: the interleaving script against docker PostgreSQL (schema `progress_manual`) passed 9 of 9; its `--naive` mode lost `data` in both scenarios
+
+### New tests
+
+- Listed in [AI-016](ai-log/AI-016.md).
+
+### Limitations
+
+- No automated database test of overlapping syncs, pending the professor's answer on integration tests.
+- The adapter is not wired: `ProgressController` still answers 501.
+
+### Next recommended phase
+
+- After PRs #18 and #24 merge: wire `ProgressController` and the progress module with `JwtAuthGuard`, and bind `PROGRESS_REPOSITORY` to `PrismaProgressRepository` through a factory that receives `PrismaService`.
+- If the professor accepts integration tests: turn the manual script into a `test:integration` suite.
