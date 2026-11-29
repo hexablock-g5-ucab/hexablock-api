@@ -6,7 +6,7 @@
 
 NestJS, Prisma and PostgreSQL form the backend for the [HexaBlock mobile client](https://github.com/hexablock-g5-ucab/hexablock-app). The target API manages accounts, progress, rankings and downloadable Sort levels.
 
-**Development status.** The starter exposes a root route, a Prisma data model and unit/HTTP smoke tests. Authentication, game endpoints, OpenAPI and the first committed migration are implementation milestones. [Assessment scope](docs/specs/requirements.md)
+**Development status.** Accounts work end to end: registration, log in with a JWT and `GET /me` ([UC-104](docs/specs/use-cases/UC-104-accounts.md)). The game endpoints are declared in OpenAPI and answer 501 until their adapters land. [Assessment scope](docs/specs/requirements.md)
 
 ## Getting started
 
@@ -43,7 +43,7 @@ The [client engine](https://github.com/hexablock-g5-ucab/hexablock-app) owns gam
 
 | Planned feature | HTTP contract |
 | --- | --- |
-| Accounts | POST /auth/register, POST /auth/login, GET /me |
+| Accounts (implemented) | POST /auth/register, POST /auth/login, GET /me with `Authorization: Bearer <token>` |
 | Personal progress | GET and PUT /progress/{gameId} for the authenticated player |
 | Scores and rankings | POST /games/{gameId}/scores, GET /games/{gameId}/leaderboard with optional levelId |
 | Sort level catalogue | GET /games/{gameId}/levels, admin PUT /games/{gameId}/levels/{levelId} |
