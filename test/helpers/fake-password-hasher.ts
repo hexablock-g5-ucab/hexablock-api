@@ -6,7 +6,7 @@ import type { PasswordHasher } from '../../src/application/ports/password-hasher
  */
 export class FakePasswordHasher implements PasswordHasher {
   readonly hashCalls: string[] = [];
-  readonly verifyCalls: Array<{ plain: string; hash: string }> = [];
+  readonly verifyCalls: Array<{ plain: string; hash: string | null }> = [];
   private readonly plainByHash = new Map<string, string>();
 
   hash(plain: string): Promise<string> {
@@ -16,8 +16,10 @@ export class FakePasswordHasher implements PasswordHasher {
     return Promise.resolve(hash);
   }
 
-  verify(plain: string, hash: string): Promise<boolean> {
+  verify(plain: string, hash: string | null): Promise<boolean> {
     this.verifyCalls.push({ plain, hash });
-    return Promise.resolve(this.plainByHash.get(hash) === plain);
+    return Promise.resolve(
+      hash !== null && this.plainByHash.get(hash) === plain,
+    );
   }
 }

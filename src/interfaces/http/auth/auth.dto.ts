@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsNotEmpty,
@@ -30,7 +31,11 @@ export class RegisterRequestDto {
   @MaxUtf8Bytes(PASSWORD_MAX_BYTES)
   password: string;
 
+  /** Trimmed before validation, so a blank name is rejected. */
   @ApiProperty({ example: 'Daniel', minLength: 1, maxLength: 50 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
