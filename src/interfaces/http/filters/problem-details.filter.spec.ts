@@ -3,12 +3,21 @@ import {
   BadRequestException,
   Logger,
   NotImplementedException,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { EmailAlreadyRegisteredError } from '../../../application/errors/email-already-registered.error';
+import { InvalidAccountInputError } from '../../../application/errors/invalid-account-input.error';
+import { InvalidCredentialsError } from '../../../application/errors/invalid-credentials.error';
+import {
+  DomainError,
+  type DomainErrorKind,
+} from '../../../domain/errors/domain.error';
 import { PROBLEM_JSON, ProblemDetailsFilter } from './problem-details.filter';
 
 function createHost(path: string) {
   const response = {
     status: jest.fn().mockReturnThis(),
+    setHeader: jest.fn().mockReturnThis(),
     type: jest.fn().mockReturnThis(),
     json: jest.fn().mockReturnThis(),
   };
@@ -101,5 +110,114 @@ describe('ProblemDetailsFilter', () => {
       instance: '/progress/hexa-sort',
     });
     logSpy.mockRestore();
+  });
+
+  describe('UC-104 domain errors', () => {
+    /** A domain error of each kind, built here because no account error is `not_found`. */
+    function domainError(kind: DomainErrorKind, message: string): DomainError {
+      return new (class extends DomainError {
+        readonly kind = kind;
+      })(message);
+    }
+
+    // A1, A2, A3, A5 and the categories of the validation contract
+    it.each([
+      ['invalid_input', 400, 'Bad Request'],
+      ['conflict', 409, 'Conflict'],
+      ['unauthenticated', 401, 'Unauthorized'],
+      ['not_found', 404, 'Not Found'],
+    ] as const)(
+      'should_answer_with_problem_json_when_a_domain_error_is_%s',
+      (kind, status, title) => {
+        // Arrange
+        const { host, response } = createHost('/auth/register');
+
+        // Act
+        filter.catch(domainError(kind, 'Safe message.'), host);
+
+        // Assert
+        expect(response.status).toHaveBeenCalledWith(status);
+        expect(response.type).toHaveBeenCalledWith(PROBLEM_JSON);
+        expect(response.json).toHaveBeenCalledWith({
+          type: 'about:blank',
+          title,
+          status,
+          detail: 'Safe message.',
+          instance: '/auth/register',
+        });
+      },
+    );
+
+    // A1: the detail names the field, never the submitted value.
+    it('should_use_the_domain_message_as_detail_when_input_is_invalid', () => {
+      // Arrange
+      const { host, response } = createHost('/auth/login');
+
+      // Act
+      filter.catch(new InvalidAccountInputError('password'), host);
+
+      // Assert
+      expect(response.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 400,
+          detail: 'The password is required.',
+        }),
+      );
+    });
+
+    // A3, A4, A5 (RFC 9110: every 401 names its authentication scheme)
+    it.each([
+      ['a domain error', new InvalidCredentialsError()],
+      ['a guard rejection', new UnauthorizedException()],
+    ])(
+      'should_send_www_authenticate_bearer_when_401_comes_from_%s',
+      (_case, exception) => {
+        // Arrange
+        const { host, response } = createHost('/me');
+
+        // Act
+        filter.catch(exception, host);
+
+        // Assert
+        expect(response.status).toHaveBeenCalledWith(401);
+        expect(response.setHeader).toHaveBeenCalledWith(
+          'WWW-Authenticate',
+          'Bearer',
+        );
+      },
+    );
+
+    it.each([
+      ['a conflict', new EmailAlreadyRegisteredError()],
+      ['a bad request', new BadRequestException()],
+    ])(
+      'should_not_send_www_authenticate_when_the_error_is_%s',
+      (_case, exception) => {
+        // Arrange
+        const { host, response } = createHost('/auth/register');
+
+        // Act
+        filter.catch(exception, host);
+
+        // Assert
+        expect(response.setHeader).not.toHaveBeenCalled();
+      },
+    );
+
+    // Expected client errors are not server failures.
+    it('should_not_log_an_error_when_a_domain_error_is_thrown', () => {
+      // Arrange
+      const { host } = createHost('/auth/register');
+      const logSpy = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      // Act
+      filter.catch(new EmailAlreadyRegisteredError(), host);
+
+      // Assert
+      expect(logSpy).not.toHaveBeenCalled();
+      logSpy.mockRestore();
+    });
   });
 });

@@ -8,9 +8,21 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
+import {
+  DomainError,
+  type DomainErrorKind,
+} from '../../../domain/errors/domain.error';
 import type { ProblemDetailsDto } from './problem-details.dto';
 
 export const PROBLEM_JSON = 'application/problem+json';
+
+/** HTTP status of each kind of domain error. */
+const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
+  invalid_input: HttpStatus.BAD_REQUEST,
+  conflict: HttpStatus.CONFLICT,
+  unauthenticated: HttpStatus.UNAUTHORIZED,
+  not_found: HttpStatus.NOT_FOUND,
+};
 
 /** Translates every exception into an RFC 9457 `application/problem+json` response. */
 @Catch()
@@ -22,13 +34,13 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
 
-    const status =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+    const status = this.statusOf(exception);
     const title = STATUS_CODES[status] ?? 'Error';
 
-    if (!(exception instanceof HttpException)) {
+    if (
+      !(exception instanceof HttpException) &&
+      !(exception instanceof DomainError)
+    ) {
       // Unexpected failures stay in the server log; the client gets a generic detail.
       this.logger.error(
         exception instanceof Error ? exception.stack : String(exception),
@@ -39,18 +51,40 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       type: 'about:blank',
       title,
       status,
-      detail:
-        exception instanceof HttpException
-          ? this.detailOf(exception, title)
-          : 'An unexpected error occurred.',
+      detail: this.detailOf(exception, title),
       instance: request.path,
     };
 
+    if (status === HttpStatus.UNAUTHORIZED) {
+      // RFC 9110: a 401 names the scheme the client must authenticate with.
+      response.setHeader('WWW-Authenticate', 'Bearer');
+    }
     response.status(status).type(PROBLEM_JSON).json(body);
   }
 
+  private statusOf(exception: unknown): number {
+    if (exception instanceof HttpException) {
+      return exception.getStatus();
+    }
+    if (exception instanceof DomainError) {
+      return STATUS_BY_KIND[exception.kind];
+    }
+    return HttpStatus.INTERNAL_SERVER_ERROR;
+  }
+
+  private detailOf(exception: unknown, title: string): string {
+    if (exception instanceof HttpException) {
+      return this.httpDetailOf(exception, title);
+    }
+    if (exception instanceof DomainError) {
+      // Domain messages are written for clients and never carry submitted values.
+      return exception.message;
+    }
+    return 'An unexpected error occurred.';
+  }
+
   /** Nest exceptions carry a string or `{ message: string | string[] }`. */
-  private detailOf(exception: HttpException, fallback: string): string {
+  private httpDetailOf(exception: HttpException, fallback: string): string {
     // Parser messages quote the raw body or path, which must not be echoed back.
     if (exception.cause instanceof SyntaxError) {
       return 'Request body is not valid JSON.';
