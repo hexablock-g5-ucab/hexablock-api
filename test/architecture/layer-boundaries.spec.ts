@@ -1,10 +1,21 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, posix, relative } from 'node:path';
 
 /** AGENTS.md: domain and application stay free of Nest, Prisma, bcrypt and JWT libraries. */
 const ROOT = join(__dirname, '..', '..');
 const GUARDED_LAYERS = ['src/domain', 'src/application'];
 const FORBIDDEN = ['@nestjs', '@prisma/client', 'bcrypt', 'jsonwebtoken'];
+
+/** harness/rules/architecture_boundary.md: layers an inner layer must not import. */
+const OUTER_LAYERS: Record<string, string[]> = {
+  'src/domain': [
+    'src/application',
+    'src/infrastructure',
+    'src/interfaces',
+    'src/modules',
+  ],
+  'src/application': ['src/infrastructure', 'src/interfaces', 'src/modules'],
+};
 
 /**
  * Violations that predate this test, each to be fixed in its own PR.
@@ -36,6 +47,23 @@ function tsFiles(dir: string): string[] {
   });
 }
 
+function repoPath(file: string): string {
+  return relative(ROOT, file).replaceAll('\\', '/');
+}
+
+/** Relative imports of `file` (a repo-relative path) that reach an outer layer. */
+function outwardImports(file: string, source: string): string[] {
+  const layer = GUARDED_LAYERS.find((name) => file.startsWith(`${name}/`));
+  const outer = layer ? OUTER_LAYERS[layer] : [];
+  return importedModules(source).filter((specifier) => {
+    if (!specifier.startsWith('.')) return false;
+    const target = posix.join(posix.dirname(file), specifier);
+    return outer.some(
+      (name) => target === name || target.startsWith(`${name}/`),
+    );
+  });
+}
+
 function violations(): Map<string, string[]> {
   const found = new Map<string, string[]>();
   for (const layer of GUARDED_LAYERS) {
@@ -44,7 +72,7 @@ function violations(): Map<string, string[]> {
         isForbidden,
       );
       if (bad.length > 0) {
-        found.set(relative(ROOT, file).replaceAll('\\', '/'), bad);
+        found.set(repoPath(file), bad);
       }
     }
   }
@@ -98,5 +126,60 @@ describe('Layer boundaries', () => {
     for (const [file, specifier] of Object.entries(KNOWN_VIOLATIONS)) {
       expect(found.get(file)).toContain(specifier);
     }
+  });
+
+  it('should_detect_outward_import_when_relative_path_leaves_the_layer', () => {
+    // Arrange
+    const domainSource = [
+      "import a from '../../application/ports/user-repository.port';",
+      "import b from '../../infrastructure/prisma/prisma.service';",
+      "export { c } from '../../interfaces/http/auth/auth.dto';",
+      "const d = await import('../../modules');",
+      "import e from './email';",
+      "import f from '../games/supported-games';",
+      "import g from '@nestjs/common';",
+    ].join('\n');
+    const applicationSource = [
+      "import a from '../../../domain/users/user';",
+      "import b from '../../ports/token-service.port';",
+      "import c from '../../../infrastructure/security/jwt';",
+      "import d from '../../../interfaces/http/auth/auth.dto';",
+      "const e = require('../../../modules/auth.module');",
+      "import f from '../../../../test/helpers/fake-token-service';",
+    ].join('\n');
+
+    // Act
+    const fromDomain = outwardImports('src/domain/users/x.ts', domainSource);
+    const fromApplication = outwardImports(
+      'src/application/use-cases/auth/x.ts',
+      applicationSource,
+    );
+
+    // Assert
+    expect(fromDomain).toEqual([
+      '../../application/ports/user-repository.port',
+      '../../infrastructure/prisma/prisma.service',
+      '../../interfaces/http/auth/auth.dto',
+      '../../modules',
+    ]);
+    expect(fromApplication).toEqual([
+      '../../../infrastructure/security/jwt',
+      '../../../interfaces/http/auth/auth.dto',
+      '../../../modules/auth.module',
+    ]);
+  });
+
+  it('should_find_no_outward_imports_when_scanning_domain_and_application', () => {
+    // Act
+    const found = GUARDED_LAYERS.flatMap((layer) =>
+      tsFiles(join(ROOT, layer)),
+    ).flatMap((file) =>
+      outwardImports(repoPath(file), readFileSync(file, 'utf8')).map(
+        (specifier) => `${repoPath(file)} -> ${specifier}`,
+      ),
+    );
+
+    // Assert
+    expect(found).toEqual([]);
   });
 });
