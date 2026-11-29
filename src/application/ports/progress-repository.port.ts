@@ -5,21 +5,33 @@ import type { GameProgress } from '../../domain/progress/game-progress';
 export const PROGRESS_REPOSITORY = Symbol('ProgressRepository');
 
 /**
+ * Computes the new progress from the stored one, or from null if none is
+ * stored. It runs inside the adapter's atomic update, so it must be pure and
+ * synchronous: no I/O and no other side effects.
+ */
+export type ProgressChange = (stored: GameProgress | null) => GameProgress;
+
+/**
  * Port for player progress (UC-101). Every operation is scoped to one player
  * and one gameId: an adapter never returns or changes data of another player
  * or another game (statement 3.6).
- *
- * Concurrency: SyncProgressUseCase calls `find`, merges in memory, then calls
- * `save`. Two syncs of the same player and game can interleave. The adapter
- * must make that safe, so a concurrent update never lowers a stored best
- * score or uncompletes a level. For example, it can run the read and the
- * write in one transaction with a row lock, or apply max/earliest in the
- * upsert itself. The adapter PR tests this.
  */
 export interface ProgressRepository {
   /** Stored progress of `userId` for `gameId`, including its levels, or null if none. */
   find(userId: string, gameId: GameId): Promise<GameProgress | null>;
 
-  /** Stores `progress` and its levels under `(progress.userId, progress.gameId)`. */
-  save(progress: GameProgress): Promise<void>;
+  /**
+   * Atomically reads the progress of `userId` for `gameId`, applies `change`
+   * and stores its result, levels included (BR-101-5). Updates of the same
+   * player and game run one after another: `change` always receives the result
+   * of the previous update, so no update is lost, `data` included.
+   *
+   * Resolves to the stored result. Rejects and stores nothing when `change`
+   * throws or returns progress of another player or game.
+   */
+  update(
+    userId: string,
+    gameId: GameId,
+    change: ProgressChange,
+  ): Promise<GameProgress>;
 }
