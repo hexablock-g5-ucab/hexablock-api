@@ -8,3 +8,4 @@ type: context
 | --- | --- | --- | --- | --- | --- | --- |
 | P00 bootstrap | 2026-11-11 | — | sebaimmortal098 | ci/node-24, chore/repo-setup-fixes | #6 | done |
 | P01 auth part 1 review fixes | 2026-11-29 | UC-104 / FR-015 | danielsaco098 | feat/d-auth-use-cases | #17 | in review |
+| P02 auth part 2: adapters, guard and wiring | 2026-11-29 | UC-104 / FR-015 | danielsaco098 | feat/d-auth-adapters | pending | in progress |
