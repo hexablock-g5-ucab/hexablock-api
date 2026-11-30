@@ -10,9 +10,10 @@ export const LEVEL_REPOSITORY = Symbol('LevelRepository');
  *
  * Concurrency: UpsertLevelUseCase calls `find`, computes the next version in
  * memory, then calls `save`. Two publishes of the same level can interleave
- * and both write the same version. Publishing is admin-only, so the risk is
- * low; the adapter PR decides whether to guard it (for example with a version
- * check in the update).
+ * and both write the same version; the last write wins. This is accepted
+ * because publishing is admin-only (AI-018). If more than one admin publishes,
+ * the path is an atomic `update(gameId, levelId, change)` that locks the row,
+ * as the progress port does.
  */
 export interface LevelRepository {
   /** Every level of `gameId`, in no guaranteed order. */
