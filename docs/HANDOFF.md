@@ -19,6 +19,8 @@ See the [class model](diagrams/README.md), [assessment scope](specs/requirements
 
 Leaderboard part 2 (UC-102) · 2026-11-29: `PrismaScoreRepository` and `SystemClock` are added but not wired, so `LeaderboardController` still answers 501. Records, follow-ups and the next phase are in [AI-017](ai-log/AI-017.md).
 
+Levels part 2 (UC-103) · 2026-11-29: `PrismaLevelRepository` is added but not wired, so `LevelsController` still answers 501. Records, follow-ups and the next phase are in [AI-018](ai-log/AI-018.md).
+
 ## Phase 01 — Auth part 1, review fixes (UC-104) · 2026-11-29
 
 ### What changed
