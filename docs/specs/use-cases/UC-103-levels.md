@@ -60,5 +60,5 @@ The shared format is `schemas/level.schema.json`.
 - `levelId` format: the schema requires `^sort-[0-9]{3}$`, but no layer checks it yet. Decide whether the controller PR validates it with a pipe or the validator owns a per-game pattern (a model change).
 - Should a colors goal only require colors listed in `colors`, and should `colors` be unique? Neither the schema nor the model says so.
 - Should `board.radius` and the number of `board.cells` have an upper bound?
-- Concurrent publishes of the same level can both write the same next version. Publishing is admin-only; the adapter PR decides whether to guard it.
+- Concurrent publishes of the same level can both write the same next version, and the last write wins. Decided in [AI-018](../../ai-log/AI-018.md): accepted, because publishing is admin-only. If more than one admin publishes, the path is an atomic update that locks the row, as in UC-101.
 - The contract e2e bodies (`test/api-contract.e2e-spec.ts`) use a spec without `colors` and `seed`. They pass today because the handlers answer 501, and must be updated when the controller is wired.
