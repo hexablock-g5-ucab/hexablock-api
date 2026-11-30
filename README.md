@@ -19,7 +19,7 @@ docker compose up -d db
 npm run start:dev
 ```
 
-On macOS or Linux use `cp .env.example .env` for the first step. The API reads `.env` at startup and stops if a [required variable](#deployment) is missing. The [local root route](http://localhost:3000/) runs the starter smoke check. The first database feature should commit the reviewed migration and dependency lockfile before CI switches to `npm ci`.
+On macOS or Linux use `cp .env.example .env` for the first step. The API reads `.env` at startup and stops if a [required variable](#deployment) is missing. The [local root route](http://localhost:3000/) runs the starter smoke check. CI and the Docker image install the exact versions in `package-lock.json` with `npm ci`, so commit the lockfile together with any dependency change.
 
 ## Architecture and class model
 

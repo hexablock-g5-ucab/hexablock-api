@@ -7,9 +7,9 @@ RUN apt-get update \
 
 FROM base AS build
 # `prepare` installs git hooks and there is no repository in the image.
-COPY package.json ./
+COPY package.json package-lock.json ./
 RUN npm pkg delete scripts.prepare \
-  && npm install --no-audit --no-fund
+  && npm ci --no-audit --no-fund
 COPY prisma ./prisma
 RUN npx prisma generate
 COPY tsconfig.json tsconfig.build.json nest-cli.json ./
