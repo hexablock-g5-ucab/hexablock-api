@@ -21,6 +21,7 @@ import { LoginUseCase } from '../application/use-cases/auth/login.use-case';
 import { ReadProfileUseCase } from '../application/use-cases/auth/read-profile.use-case';
 import { RegisterUserUseCase } from '../application/use-cases/auth/register-user.use-case';
 import type { UseCase } from '../application/use-cases/use-case';
+import { NestLogAdapter } from '../infrastructure/logging/nest-log.adapter';
 import { PrismaUserRepository } from '../infrastructure/prisma/prisma-user.repository';
 import { BcryptPasswordHasher } from '../infrastructure/security/bcrypt-password-hasher';
 import { JwtTokenService } from '../infrastructure/security/jwt-token.service';
@@ -36,9 +37,9 @@ import { PrismaModule } from './prisma.module';
 /** bcrypt work factor: about 250 ms per hash on current hardware. */
 const BCRYPT_COST = 12;
 
-/** The one place that applies the logging aspect, so PR #21 changes a single line. */
+/** The one place that applies the logging aspect to the auth use cases. */
 function withLogging<I, O>(useCase: UseCase<I, O>, name: string) {
-  return new LoggingUseCase(useCase, name);
+  return new LoggingUseCase(useCase, name, new NestLogAdapter());
 }
 
 @Module({
