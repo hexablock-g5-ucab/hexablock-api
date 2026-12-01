@@ -27,9 +27,26 @@ const VALID_LEVEL = {
 
 /**
  * Every route of the v6.3 contract not implemented yet, with a body that passes
- * validation. The auth routes are covered by auth.e2e-spec.ts.
+ * validation. The auth and progress routes are covered by auth.e2e-spec.ts and
+ * progress.e2e-spec.ts.
  */
 const ROUTES: RouteCase[] = [
+  {
+    method: 'post',
+    path: '/games/hexa-merge/scores',
+    body: { score: 4500, moves: 37, elapsedMs: 95000 },
+  },
+  { method: 'get', path: '/games/hexa-sort/leaderboard?levelId=sort-001' },
+  { method: 'get', path: '/games/hexa-sort/levels' },
+  {
+    method: 'put',
+    path: '/games/hexa-sort/levels/sort-001',
+    body: VALID_LEVEL,
+  },
+];
+
+/** The progress routes, with a body that passes validation. */
+const PROGRESS_ROUTES: RouteCase[] = [
   { method: 'get', path: '/progress/hexa-lines' },
   {
     method: 'put',
@@ -46,19 +63,15 @@ const ROUTES: RouteCase[] = [
       ],
     },
   },
-  {
-    method: 'post',
-    path: '/games/hexa-merge/scores',
-    body: { score: 4500, moves: 37, elapsedMs: 95000 },
-  },
-  { method: 'get', path: '/games/hexa-sort/leaderboard?levelId=sort-001' },
-  { method: 'get', path: '/games/hexa-sort/levels' },
-  {
-    method: 'put',
-    path: '/games/hexa-sort/levels/sort-001',
-    body: VALID_LEVEL,
-  },
 ];
+
+interface OpenApiResponse {
+  content?: Record<string, { example?: { status?: number } }>;
+}
+type OpenApiPaths = Record<
+  string,
+  Record<string, { responses: Record<string, OpenApiResponse> }>
+>;
 
 describe('API contract v6.3 (e2e)', () => {
   let app: INestApplication<App>;
@@ -96,6 +109,25 @@ describe('API contract v6.3 (e2e)', () => {
         status: 501,
         title: 'Not Implemented',
         instance: route.path.split('?')[0],
+      });
+    },
+  );
+
+  // UC-101 A2: the progress routes are protected
+  it.each(PROGRESS_ROUTES)(
+    'should_return_401_problem_json_when_calling $method $path without a token',
+    async (route) => {
+      // Act
+      const res = await send(route);
+
+      // Assert
+      expect(res.status).toBe(401);
+      expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
+      expect(res.headers['www-authenticate']).toBe('Bearer');
+      expect(res.body).toMatchObject({
+        status: 401,
+        title: 'Unauthorized',
+        instance: route.path,
       });
     },
   );
@@ -217,6 +249,51 @@ describe('API contract v6.3 (e2e)', () => {
     expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
     expect(res.body.detail).toBe('Request body is not valid JSON.');
     expect(JSON.stringify(res.body)).not.toContain('hunter2');
+  });
+
+  it('should_show_an_example_of_its_own_status_for_every_problem_response', async () => {
+    // Act
+    const res = await request(app.getHttpServer()).get('/docs-json');
+
+    // Assert: one row per documented problem response, with its example status
+    const paths = (res.body as { paths: OpenApiPaths }).paths;
+    const examples = Object.entries(paths).flatMap(([path, item]) =>
+      Object.entries(item).flatMap(([method, operation]) =>
+        Object.entries(operation.responses)
+          .filter(([code]) => Number(code) >= 400)
+          .map(([code, response]) => ({
+            route: `${method.toUpperCase()} ${path} ${code}`,
+            status:
+              response.content?.['application/problem+json']?.example?.status,
+          })),
+      ),
+    );
+    expect(examples.length).toBeGreaterThan(0);
+    for (const { route, status } of examples) {
+      expect({ route, status }).toEqual({
+        route,
+        status: Number(route.split(' ')[2]),
+      });
+    }
+  });
+
+  it('should_document_only_400_and_401_problems_on_the_progress_routes', async () => {
+    // Act
+    const res = await request(app.getHttpServer()).get('/docs-json');
+
+    // Assert
+    const progress = (res.body as { paths: OpenApiPaths }).paths[
+      '/progress/{gameId}'
+    ];
+    for (const method of ['get', 'put']) {
+      const problems = Object.keys(progress[method].responses).filter(
+        (code) => Number(code) >= 400,
+      );
+      expect({ method, problems }).toEqual({
+        method,
+        problems: ['400', '401'],
+      });
+    }
   });
 
   it('should_list_every_contract_route_when_reading_docs_json', async () => {
