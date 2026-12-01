@@ -12,3 +12,4 @@ type: context
 | P03 progress part 2: Prisma adapter | 2026-11-29 | UC-101 / FR-016 | danielsaco098 | feat/d-progress-adapters | #25 | in review |
 | P04 leaderboard part 2: Prisma adapter and clock | 2026-11-29 | UC-102 / FR-017 | danielsaco098 | feat/d-leaderboard-adapters | #26 | in review |
 | P05 levels part 2: Prisma adapter | 2026-11-29 | UC-103 / FR-018 | danielsaco098 | feat/d-levels-adapters | #27 | in review |
+| P06 progress part 3: wiring | 2026-12-01 | UC-101 / FR-016, FR-020 | danielsaco098 | feat/d-progress-wiring | — | in review |
