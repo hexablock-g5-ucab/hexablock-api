@@ -82,6 +82,35 @@ describe('Startup environment', () => {
     },
   );
 
+  it.each(['DATABASE_URL', 'JWT_SECRET'])(
+    'should_reject_naming_the_variable_when_%s_is_empty',
+    (name) => {
+      // Arrange
+      const source = { ...REQUIRED, [name]: '' };
+
+      // Act
+      const message = rejectionOf(source);
+
+      // Assert
+      expect(message).toContain(`${name} is required`);
+    },
+  );
+
+  it('should_trim_the_jwt_settings_when_they_have_surrounding_spaces', () => {
+    // Arrange
+    const source = {
+      ...REQUIRED,
+      JWT_SECRET: ` ${LONG_SECRET} `,
+      JWT_EXPIRES_IN: ' 15m ',
+    };
+
+    // Act
+    const env = loadEnv(source);
+
+    // Assert
+    expect(env).toMatchObject({ jwtSecret: LONG_SECRET, jwtExpiresIn: '15m' });
+  });
+
   it('should_reject_the_secret_when_it_has_31_characters_in_production', () => {
     // Arrange
     const source = {

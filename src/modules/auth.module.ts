@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { LoggingUseCase } from '../application/aspects/logging.use-case';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -20,33 +19,22 @@ import {
 import { LoginUseCase } from '../application/use-cases/auth/login.use-case';
 import { ReadProfileUseCase } from '../application/use-cases/auth/read-profile.use-case';
 import { RegisterUserUseCase } from '../application/use-cases/auth/register-user.use-case';
-import type { UseCase } from '../application/use-cases/use-case';
-import { NestLogAdapter } from '../infrastructure/logging/nest-log.adapter';
+import { loadEnv } from '../infrastructure/config/env';
 import { PrismaUserRepository } from '../infrastructure/prisma/prisma-user.repository';
 import { BcryptPasswordHasher } from '../infrastructure/security/bcrypt-password-hasher';
 import { JwtTokenService } from '../infrastructure/security/jwt-token.service';
-import {
-  JWT_CONFIG,
-  type JwtConfig,
-  readJwtConfig,
-} from '../infrastructure/security/jwt.config';
 import { AuthController } from '../interfaces/http/auth/auth.controller';
 import { JwtAuthGuard } from '../interfaces/http/auth/jwt-auth.guard';
 import { PrismaModule } from './prisma.module';
+import { withLogging } from './with-logging';
 
 /** bcrypt work factor: about 250 ms per hash on current hardware. */
 const BCRYPT_COST = 12;
-
-/** The one place that applies the logging aspect to the auth use cases. */
-function withLogging<I, O>(useCase: UseCase<I, O>, name: string) {
-  return new LoggingUseCase(useCase, name, new NestLogAdapter());
-}
 
 @Module({
   imports: [PrismaModule],
   controllers: [AuthController],
   providers: [
-    { provide: JWT_CONFIG, useFactory: () => readJwtConfig() },
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
     {
       // Async: the dummy hash is ready before the app accepts requests.
@@ -54,9 +42,16 @@ function withLogging<I, O>(useCase: UseCase<I, O>, name: string) {
       useFactory: () => BcryptPasswordHasher.create(BCRYPT_COST),
     },
     {
+      // The same validated environment as main.ts: a missing or blank
+      // JWT_SECRET stops startup and the error names only the variable.
       provide: TOKEN_SERVICE,
-      useFactory: (config: JwtConfig) => new JwtTokenService(config),
-      inject: [JWT_CONFIG],
+      useFactory: () => {
+        const env = loadEnv();
+        return new JwtTokenService({
+          secret: env.jwtSecret,
+          expiresIn: env.jwtExpiresIn,
+        });
+      },
     },
     {
       provide: REGISTER_USER_USE_CASE,

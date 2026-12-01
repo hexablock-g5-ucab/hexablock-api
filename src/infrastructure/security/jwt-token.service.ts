@@ -4,10 +4,16 @@ import type {
   TokenService,
 } from '../../application/ports/token-service.port';
 import { Role } from '../../domain/users/user';
-import type { JwtConfig } from './jwt.config';
 
 /** One algorithm for signing and checking, so a token cannot choose its own. */
 const ALGORITHM = 'HS256';
+
+/** JWT settings, read at startup by `loadEnv`. */
+export interface JwtConfig {
+  secret: string;
+  /** A number of seconds or a timespan such as `1h` or `15m`. */
+  expiresIn: string;
+}
 
 const ROLES: ReadonlySet<unknown> = new Set(Object.values(Role));
 
