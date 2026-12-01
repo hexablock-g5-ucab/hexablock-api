@@ -4,7 +4,7 @@
 | ------------------- | ------------------------------------------------------------------------------------- |
 | Primary actor       | Player (through the client app)                                                       |
 | Goal                | A player has an account, and the server knows who they are on every protected request |
-| Status              | Draft — pending team review. Must be `Approved` before PR #17 merges                  |
+| Status              | Approved                                                                              |
 | Linked requirements | FR-015, FR-020                                                                        |
 | Entities            | User, Role, UserRepository, PasswordHasher, TokenService                              |
 
