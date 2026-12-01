@@ -136,3 +136,39 @@ Levels part 2 (UC-103) · 2026-11-29: `PrismaLevelRepository` is added but not w
 
 - After PRs #18 and #24 merge: wire `ProgressController` and the progress module with `JwtAuthGuard`, and bind `PROGRESS_REPOSITORY` to `PrismaProgressRepository` through a factory that receives `PrismaService`.
 - If the professor accepts integration tests: turn the manual script into a `test:integration` suite.
+
+## Phase 06 — Progress part 3: wiring (UC-101) · 2026-12-01
+
+### What changed
+
+- `GET` and `PUT /progress/{gameId}` work end to end behind `JwtAuthGuard` instead of answering 501. The player comes from the token; the gameId goes through `GameIdPipe`.
+- `ProgressModule` binds `PROGRESS_REPOSITORY` to `PrismaProgressRepository` on `PrismaService`, registers `KeepLatestDataPolicy` for each supported game and wraps both use cases with the shared `withLogging`.
+- The progress response no longer has `updatedAt` (D1), and scores above 2147483647 are a 400 (D2).
+- `AuthModule` reads the JWT settings with `loadEnv`; `jwt.config.ts` and its spec are deleted.
+- Each Swagger problem response shows an example with its own status.
+
+### Files touched
+
+- `src/modules`, `src/interfaces/http/progress`, `src/interfaces/http/filters/api-problem-responses.decorator.ts`
+- `src/application/use-cases/progress/progress-use-case.tokens.ts`, `src/infrastructure/security`, `src/infrastructure/config/env.spec.ts`
+- `test/progress.e2e-spec.ts`, `test/api-contract.e2e-spec.ts`, `test/helpers/e2e-env.ts`, `test/testing-api`, `test/mothers`
+- `README.md`
+
+### Verification
+
+- lint, build, `tsc --noEmit`: passed
+- tests: 365 unit and 51 e2e passed; red runs and mutation check in [AI-020](ai-log/AI-020.md)
+- manual check: built app against the compose PostgreSQL (schema `progress_wiring_manual`), see [AI-020](ai-log/AI-020.md)
+
+### New tests
+
+- Listed in [AI-020](ai-log/AI-020.md).
+
+### Limitations
+
+- No automated test runs the progress routes against PostgreSQL, pending the professor's answer on integration tests.
+- The app team must drop `updatedAt` from its progress model.
+
+### Next recommended phase
+
+- Wire the leaderboard and levels routes, with `AdminGuard` after `JwtAuthGuard` on level publication.
