@@ -17,15 +17,6 @@ const OUTER_LAYERS: Record<string, string[]> = {
   'src/application': ['src/infrastructure', 'src/interfaces', 'src/modules'],
 };
 
-/**
- * Violations that predate this test, each to be fixed in its own PR.
- * The test fails if a listed file no longer violates, so the list cannot go stale.
- */
-const KNOWN_VIOLATIONS: Record<string, string> = {
-  // Uses Nest's Logger; to be replaced by the LogPort of model v6.3.
-  'src/application/aspects/logging.use-case.ts': '@nestjs/common',
-};
-
 /** Matches `from 'x'`, `import 'x'`, `import('x')` and `require('x')`. */
 const IMPORT_PATTERN = /\b(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g;
 
@@ -110,22 +101,9 @@ describe('Layer boundaries', () => {
   it('should_find_no_framework_imports_when_scanning_domain_and_application', () => {
     // Act
     const found = violations();
-    const unexpected = [...found.entries()].filter(
-      ([file]) => !(file in KNOWN_VIOLATIONS),
-    );
 
     // Assert
-    expect(unexpected).toEqual([]);
-  });
-
-  it('should_still_violate_when_file_is_listed_as_known_violation', () => {
-    // Act
-    const found = violations();
-
-    // Assert
-    for (const [file, specifier] of Object.entries(KNOWN_VIOLATIONS)) {
-      expect(found.get(file)).toContain(specifier);
-    }
+    expect([...found.entries()]).toEqual([]);
   });
 
   it('should_detect_outward_import_when_relative_path_leaves_the_layer', () => {
