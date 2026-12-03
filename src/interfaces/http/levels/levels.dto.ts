@@ -6,10 +6,19 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
+import type { UpsertLevelInput } from '../../../application/use-cases/levels/upsert-level.use-case';
+import type { GameId } from '../../../domain/games/supported-games';
+import {
+  LEVEL_DIFFICULTIES,
+  type LevelDefinition,
+  type LevelDifficulty,
+} from '../../../domain/levels/level-definition';
 
-export const LEVEL_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+/** `order` is stored in a PostgreSQL `integer` column (`sortOrder`). */
+const MAX_INT32 = 2_147_483_647;
 
 const BOARD_DESCRIPTION =
   'Board shape, e.g. { "shape": "hexagon", "radius": 3 } (schemas/level.schema.json)';
@@ -56,15 +65,24 @@ export class UpsertLevelRequestDto {
   @Min(1)
   version?: number;
 
-  @ApiProperty({ minimum: 1, example: 1, description: 'Position in the list' })
+  @ApiProperty({
+    minimum: 1,
+    maximum: MAX_INT32,
+    example: 1,
+    description: 'Position in the list',
+  })
   @IsInt()
   @Min(1)
+  @Max(MAX_INT32)
   order: number;
 
-  @ApiPropertyOptional({ enum: LEVEL_DIFFICULTIES })
+  @ApiPropertyOptional({
+    enum: LEVEL_DIFFICULTIES,
+    description: 'Omitted means none; a republish without it clears it',
+  })
   @IsOptional()
   @IsIn(LEVEL_DIFFICULTIES)
-  difficulty?: (typeof LEVEL_DIFFICULTIES)[number];
+  difficulty?: LevelDifficulty;
 
   @ApiProperty({
     type: 'object',
@@ -102,8 +120,11 @@ export class LevelDefinitionResponseDto {
   @ApiProperty({ example: 1 })
   order: number;
 
-  @ApiPropertyOptional({ enum: LEVEL_DIFFICULTIES })
-  difficulty?: (typeof LEVEL_DIFFICULTIES)[number];
+  @ApiPropertyOptional({
+    enum: LEVEL_DIFFICULTIES,
+    description: 'Left out when the level has none',
+  })
+  difficulty?: LevelDifficulty;
 
   @ApiProperty({
     type: 'object',
@@ -118,4 +139,51 @@ export class LevelDefinitionResponseDto {
     description: SPEC_DESCRIPTION,
   })
   spec: Record<string, unknown>;
+}
+
+/**
+ * The use-case input of a publication. gameId and levelId come from the path
+ * (the controller has checked that the body repeats them unchanged); a
+ * `version` in the body is dropped, because the server manages it (BR-103-7).
+ */
+export function toUpsertLevelInput(
+  gameId: GameId,
+  levelId: string,
+  body: UpsertLevelRequestDto,
+): UpsertLevelInput {
+  return {
+    gameId,
+    levelId,
+    schemaVersion: body.schemaVersion,
+    order: body.order,
+    difficulty: body.difficulty,
+    board: body.board,
+    spec: body.spec,
+  };
+}
+
+/**
+ * The wire envelope of a stored level (BR-103-9). A level without difficulty
+ * leaves the field out: the schema has no null difficulty, and a read-back
+ * sent unchanged then keeps it empty.
+ */
+export function toLevelResponse(
+  level: LevelDefinition,
+): LevelDefinitionResponseDto {
+  return {
+    gameId: level.gameId,
+    levelId: level.levelId,
+    schemaVersion: level.schemaVersion,
+    version: level.version,
+    order: level.order,
+    ...(level.difficulty === null ? {} : { difficulty: level.difficulty }),
+    board: level.board,
+    spec: level.spec,
+  };
+}
+
+export function toLevelResponses(
+  levels: readonly LevelDefinition[],
+): LevelDefinitionResponseDto[] {
+  return levels.map(toLevelResponse);
 }

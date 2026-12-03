@@ -4,7 +4,6 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { configureApp } from './../src/app.setup';
-import { LevelDefinitionResponseDto } from './../src/interfaces/http/levels/levels.dto';
 
 type Method = 'get' | 'post' | 'put';
 
@@ -15,32 +14,30 @@ interface RouteCase {
 }
 
 const PROBLEM_JSON = /^application\/problem\+json/;
-const PROBLEM_FIELDS = ['type', 'title', 'status', 'detail', 'instance'];
 
 const VALID_LEVEL = {
   schemaVersion: 1,
   order: 1,
   difficulty: 'easy',
   board: { shape: 'hexagon', radius: 3 },
-  spec: { goal: { type: 'score', target: 500 } },
+  spec: {
+    goal: { type: 'score', target: 500 },
+    colors: ['red', 'blue'],
+    seed: 42,
+  },
 };
 
 /**
- * Every route of the v6.3 contract not implemented yet, with a body that passes
- * validation. The auth, progress and leaderboard routes are covered by
- * auth.e2e-spec.ts, progress.e2e-spec.ts and leaderboard.e2e-spec.ts.
+ * The routes behind JwtAuthGuard, with a body that passes validation. Every
+ * route of the v6.3 contract is implemented; the auth, progress, leaderboard
+ * and levels routes are covered by their own e2e suites.
  */
-const ROUTES: RouteCase[] = [
-  { method: 'get', path: '/games/hexa-sort/levels' },
+const PROTECTED_ROUTES: RouteCase[] = [
   {
     method: 'put',
     path: '/games/hexa-sort/levels/sort-001',
     body: VALID_LEVEL,
   },
-];
-
-/** The routes behind JwtAuthGuard, with a body that passes validation. */
-const PROTECTED_ROUTES: RouteCase[] = [
   {
     method: 'post',
     path: '/games/hexa-merge/scores',
@@ -94,25 +91,7 @@ describe('API contract v6.3 (e2e)', () => {
     return body ? req.send(body) : req;
   }
 
-  it.each(ROUTES)(
-    'should_return_501_problem_json_when_calling $method $path',
-    async (route) => {
-      // Arrange: a request valid for the contract. Act
-      const res = await send(route);
-
-      // Assert
-      expect(res.status).toBe(501);
-      expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
-      expect(Object.keys(res.body).sort()).toEqual([...PROBLEM_FIELDS].sort());
-      expect(res.body).toMatchObject({
-        status: 501,
-        title: 'Not Implemented',
-        instance: route.path.split('?')[0],
-      });
-    },
-  );
-
-  // UC-101 A2, UC-102 A2: the progress routes and score submission are protected
+  // UC-101 A2, UC-102 A2, UC-103 A3: progress, score submission and level publication are protected
   it.each(PROTECTED_ROUTES)(
     'should_return_401_problem_json_when_calling $method $path without a token',
     async (route) => {
@@ -149,74 +128,6 @@ describe('API contract v6.3 (e2e)', () => {
       instance: path,
     });
   });
-
-  it('should_return_501_when_level_envelope_matches_the_path', async () => {
-    // Arrange: the envelope ids repeated in the body
-    const envelope = {
-      ...VALID_LEVEL,
-      gameId: 'hexa-sort',
-      levelId: 'sort-001',
-    };
-
-    // Act
-    const res = await request(app.getHttpServer())
-      .put('/games/hexa-sort/levels/sort-001')
-      .send(envelope);
-
-    // Assert
-    expect(res.status).toBe(501);
-    expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
-  });
-
-  it('should_return_501_when_level_read_back_is_sent_unchanged', async () => {
-    // Arrange: a body shaped exactly like the GET /levels response item
-    const levelReadBack: Required<LevelDefinitionResponseDto> = {
-      gameId: 'hexa-sort',
-      levelId: 'sort-001',
-      schemaVersion: 1,
-      version: 3,
-      order: 1,
-      difficulty: 'easy',
-      board: { shape: 'hexagon', radius: 3 },
-      spec: { goal: { type: 'score', target: 500 } },
-    };
-
-    // Act
-    const res = await request(app.getHttpServer())
-      .put('/games/hexa-sort/levels/sort-001')
-      .send(levelReadBack);
-
-    // Assert
-    expect(res.status).toBe(501);
-    expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
-  });
-
-  it.each([
-    ['gameId', { gameId: 'hexa-merge', levelId: 'sort-001' }],
-    ['levelId', { gameId: 'hexa-sort', levelId: 'sort-002' }],
-  ])(
-    'should_return_400_problem_json_when_envelope_%s_differs_from_the_path',
-    async (field, ids) => {
-      // Arrange
-      const path = '/games/hexa-sort/levels/sort-001';
-
-      // Act
-      const res = await request(app.getHttpServer())
-        .put(path)
-        .send({ ...VALID_LEVEL, ...ids });
-
-      // Assert
-      expect(res.status).toBe(400);
-      expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
-      expect(res.body).toEqual({
-        type: 'about:blank',
-        title: 'Bad Request',
-        status: 400,
-        detail: `${field} in the body must match the path`,
-        instance: path,
-      });
-    },
-  );
 
   it('should_not_echo_the_body_when_json_is_malformed', async () => {
     // Act
@@ -277,10 +188,12 @@ describe('API contract v6.3 (e2e)', () => {
     }
   });
 
-  // UC-102: submission is protected, the leaderboard is public, neither answers 501
+  // UC-102, UC-103: reads are public, writes are protected, no route answers 501
   it.each([
     ['/games/{gameId}/scores', 'post', ['400', '401']],
     ['/games/{gameId}/leaderboard', 'get', ['400']],
+    ['/games/{gameId}/levels', 'get', ['400']],
+    ['/games/{gameId}/levels/{levelId}', 'put', ['400', '401', '403']],
   ])(
     'should_document_only_its_own_problems_on_%s',
     async (path, method, expected) => {

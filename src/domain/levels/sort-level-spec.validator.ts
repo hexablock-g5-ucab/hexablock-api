@@ -2,16 +2,29 @@ import { isIntegerAtLeast, isPlainObject } from './json-value';
 import { InvalidLevelSpecError } from './level-errors';
 import type { ILevelSpecValidator } from './level-spec-validator';
 
+/**
+ * Tile colours of the Hexa Sort engine (hexablock-app `TileColor`). A level
+ * that lists another colour cannot be played, so a new colour is added in both
+ * repositories.
+ */
+export const SORT_TILE_COLORS = [
+  'red',
+  'blue',
+  'green',
+  'yellow',
+  'purple',
+] as const;
+
 const GOAL_FORMS =
   'spec.goal must be exactly one of {type: "score", target} or {type: "colors", required}.';
 
 /**
- * Validates the Hexa Sort `spec` (schemas/level.schema.json):
+ * Validates the Hexa Sort `spec` (schemas/level.schema.json, UC-103 BR-103-2):
+ * - `colors` lists at least 2 tile colours, each once;
  * - `goal` is exactly one of `{type: "score", target: integer >= 1}` or
  *   `{type: "colors", required: {color: integer >= 1, ...}}` with at least one
- *   color, and no other properties;
- * - `colors` lists at least 2 strings;
- * - `seed` is an integer.
+ *   colour, only colours listed in `colors`, and no other properties;
+ * - `seed` is a safe integer, so it reaches the Dart client unchanged.
  *
  * Other top-level properties of `spec` are allowed, as in the JSON schema.
  */
@@ -22,23 +35,42 @@ export class SortLevelSpecValidator implements ILevelSpecValidator {
     if (!isPlainObject(spec)) {
       throw new InvalidLevelSpecError('spec must be an object.');
     }
-    validateGoal(spec.goal);
-    if (
-      !Array.isArray(spec.colors) ||
-      spec.colors.length < 2 ||
-      !spec.colors.every((color) => typeof color === 'string')
-    ) {
+    const colors = validateColors(spec.colors);
+    validateGoal(spec.goal, colors);
+    if (!Number.isSafeInteger(spec.seed)) {
       throw new InvalidLevelSpecError(
-        'spec.colors must list at least 2 color names.',
+        'spec.seed must be an integer from -(2^53 - 1) to 2^53 - 1.',
       );
-    }
-    if (!Number.isInteger(spec.seed)) {
-      throw new InvalidLevelSpecError('spec.seed must be an integer.');
     }
   }
 }
 
-function validateGoal(goal: unknown): void {
+function validateColors(colors: unknown): readonly string[] {
+  if (
+    !Array.isArray(colors) ||
+    colors.length < 2 ||
+    !colors.every((color) => typeof color === 'string')
+  ) {
+    throw new InvalidLevelSpecError(
+      'spec.colors must list at least 2 color names.',
+    );
+  }
+  if (!colors.every(isTileColor)) {
+    throw new InvalidLevelSpecError(
+      `spec.colors may only list the tile colors ${SORT_TILE_COLORS.join(', ')}.`,
+    );
+  }
+  if (new Set(colors).size !== colors.length) {
+    throw new InvalidLevelSpecError('spec.colors must list each color once.');
+  }
+  return colors as string[];
+}
+
+function isTileColor(color: string): boolean {
+  return (SORT_TILE_COLORS as readonly string[]).includes(color);
+}
+
+function validateGoal(goal: unknown, colors: readonly string[]): void {
   if (goal === undefined) {
     throw new InvalidLevelSpecError('spec.goal is required.');
   }
@@ -65,6 +97,14 @@ function validateGoal(goal: unknown): void {
       ) {
         throw new InvalidLevelSpecError(
           'spec.goal.required must map at least one color to an integer of at least 1.',
+        );
+      }
+      // The message never names the colour: it would echo the input.
+      if (
+        !Object.keys(goal.required).every((color) => colors.includes(color))
+      ) {
+        throw new InvalidLevelSpecError(
+          'spec.goal.required may only name colors listed in spec.colors.',
         );
       }
       return;

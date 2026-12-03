@@ -9,7 +9,6 @@ const DESCRIPTIONS: Record<number, string> = {
   401: 'Invalid credentials, or a missing, invalid or expired bearer token (sent with WWW-Authenticate: Bearer)',
   403: 'Authenticated user lacks the required role',
   409: 'Resource already exists',
-  501: 'Declared in the API contract but not implemented yet',
 };
 
 /** A typical occurrence of each status, as ProblemDetailsFilter writes it. */
@@ -26,16 +25,12 @@ const EXAMPLES: Record<
     instance: '/progress/hexa-sort',
   },
   403: {
-    detail: 'Forbidden resource',
+    detail: 'Admin role required.',
     instance: '/games/hexa-sort/levels/sort-001',
   },
   409: {
     detail: 'The email is already registered.',
     instance: '/auth/register',
-  },
-  501: {
-    detail: 'Not Implemented',
-    instance: '/games/hexa-sort/levels',
   },
 };
 
