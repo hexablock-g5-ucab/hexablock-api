@@ -6,7 +6,7 @@
 
 NestJS, Prisma and PostgreSQL form the backend for the [HexaBlock mobile client](https://github.com/hexablock-g5-ucab/hexablock-app). The target API manages accounts, progress, rankings and downloadable Sort levels.
 
-**Development status.** Accounts work end to end: registration, log in with a JWT and `GET /me` ([UC-104](docs/specs/use-cases/UC-104-accounts.md)). Progress sync and read work end to end for the authenticated player ([UC-101](docs/specs/use-cases/UC-101-sync-progress.md)). Score submission (authenticated) and the public leaderboard work end to end ([UC-102](docs/specs/use-cases/UC-102-leaderboard.md)). The level endpoints are declared in OpenAPI and answer 501 until they are wired. [Assessment scope](docs/specs/requirements.md)
+**Development status.** Accounts work end to end: registration, log in with a JWT and `GET /me` ([UC-104](docs/specs/use-cases/UC-104-accounts.md)). Progress sync and read work end to end for the authenticated player ([UC-101](docs/specs/use-cases/UC-101-sync-progress.md)). Score submission (authenticated) and the public leaderboard work end to end ([UC-102](docs/specs/use-cases/UC-102-leaderboard.md)). The public level list and admin-only level publication work end to end ([UC-103](docs/specs/use-cases/UC-103-levels.md)). [Assessment scope](docs/specs/requirements.md)
 
 ## Getting started
 
@@ -46,7 +46,7 @@ The [client engine](https://github.com/hexablock-g5-ucab/hexablock-app) owns gam
 | Accounts (implemented) | POST /auth/register, POST /auth/login, GET /me with `Authorization: Bearer <token>` |
 | Personal progress (implemented) | GET and PUT /progress/{gameId} for the authenticated player |
 | Scores and rankings (implemented) | POST /games/{gameId}/scores for the authenticated player, public GET /games/{gameId}/leaderboard with optional levelId and limit |
-| Sort level catalogue | GET /games/{gameId}/levels, admin PUT /games/{gameId}/levels/{levelId} |
+| Sort level catalogue (implemented) | Public GET /games/{gameId}/levels, admin-only PUT /games/{gameId}/levels/{levelId} |
 | API exploration | Swagger UI at /docs |
 
 Progress sync keeps the best score and the union of completed levels, and merges each game's own JSON data with a per-game policy. Scores carry moves and elapsed time so each game can rank by its own strategy. A published Sort level must retain its board and spec through PostgreSQL. [Progress use case](docs/specs/use-cases/UC-101-sync-progress.md) · [Prisma model](prisma/schema.prisma)
@@ -133,6 +133,28 @@ On Linux add `--add-host=host.docker.internal:host-gateway`. Then open `http://l
 5. Under **Settings > Networking** select **Generate Domain**.
 
 These settings live in the dashboard because Railway has [deprecated config as code](https://docs.railway.com/config-as-code): new services cannot use a `railway.json` file.
+
+### Admin account and level catalogue
+
+Registration always creates players. Only an admin can publish levels, so one account is promoted once, by hand:
+
+1. Register the admin account through the deployed API, like any player. The API hashes the password.
+2. In the Neon SQL editor, promote it. The statement must report `UPDATE 1`:
+
+   ```sql
+   UPDATE "User" SET role = 'ADMIN' WHERE email = '<admin email>';
+   ```
+
+3. Log in again. The role travels inside the access token, so a token issued before the promotion still says `PLAYER`. A demoted admin keeps publishing until their token expires (`JWT_EXPIRES_IN`).
+
+The Sort levels live in the app repository (`assets/levels/sort`), their only source. To publish them, copy the `accessToken` from the admin's login into `HEXABLOCK_ADMIN_TOKEN` and run, from this repository:
+
+```sh
+npx ts-node --transpile-only scripts/levels/publish-levels.ts https://<api domain> ../hexablock-app/assets/levels/sort --dry-run
+npx ts-node --transpile-only scripts/levels/publish-levels.ts https://<api domain> ../hexablock-app/assets/levels/sort
+```
+
+The dry run only checks the files and sends nothing. The script sends one `PUT` per file and prints each level's status and `version`. It sends the token only over https, except to localhost, and never prints it. Publishing is idempotent: running it again with unchanged files keeps every version, and a changed file goes up by one version.
 
 ## AI usage, contributing and license
 
