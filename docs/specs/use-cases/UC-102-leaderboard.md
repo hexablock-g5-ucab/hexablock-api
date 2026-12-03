@@ -18,21 +18,21 @@
 ### Submit
 
 1. Client sends `POST /games/{gameId}/scores` with `score`, `moves`, `elapsedMs` and an optional `levelId`.
-2. System validates the gameId against `SUPPORTED_GAMES` and the body.
+2. System validates the gameId against `SUPPORTED_GAMES`, the body and the `levelId` (BR-102-10).
 3. System creates a score entry for the token subject with `createdAt` set to the server clock and stores it.
-4. System returns the stored entry.
+4. System returns the stored entry with status 201: `gameId`, `levelId`, `score`, `moves`, `elapsedMs` and `createdAt`. It has no database id.
 
 ### Read
 
-1. Client sends `GET /games/{gameId}/leaderboard` with an optional `levelId`.
-2. System validates the gameId and the query.
+1. Client sends `GET /games/{gameId}/leaderboard` with an optional `levelId` and an optional `limit` as query parameters.
+2. System validates the gameId, the query, the `limit` (BR-102-9) and the `levelId` (BR-102-10).
 3. System loads the entries of that gameId: without `levelId`, only game-wide entries (`levelId` absent); with `levelId`, only the entries of that level.
 4. System ranks the entries with the `IRankingStrategy` registered for the gameId, or `BestScoreRanking` when none is registered.
-5. System returns at most the first `limit` ranked rows (default 50), best first.
+5. System returns at most the first `limit` ranked rows (default 50), best first. Each row shows the player's `displayName`, read through the `PlayerNames` port after ranking; the domain `RankedEntry` has no `displayName`.
 
 ## Alternative flows
 
-- **A1 (submit step 2 / read step 2):** unknown gameId or invalid body or query → 400 problem+json; nothing is stored.
+- **A1 (submit step 2 / read step 2):** unknown gameId, invalid body or query, a `limit` out of range or a `levelId` for a game without levels → 400 problem+json; nothing is stored.
 - **A2 (submit precondition):** missing or invalid JWT → 401 problem+json; nothing is stored.
 - **A3 (read step 3):** no entries for that gameId and level → 200 with an empty list.
 
@@ -52,6 +52,8 @@
 - **BR-102-6:** submitting never changes another player's entries.
 - **BR-102-7:** a player who resubmits an identical result still has one row in the default ranking, showing the earliest of the identical entries.
 - **BR-102-8:** unfinished games are not stored; the client submits only finished games.
+- **BR-102-9:** `limit` is an integer from 1 to 100; without it the leaderboard returns at most 50 rows. A value out of range is invalid input (400).
+- **BR-102-10:** only a level-based game (`hexa-sort`) takes a `levelId`. A `levelId` for a game without levels (`hexa-lines`, `hexa-merge`) is invalid input (400) on submit and on read; nothing is stored.
 
 ## Acceptance checks
 
@@ -59,10 +61,15 @@
 - Submit stores the entry with the clock time and the given player.
 - The leaderboard filters by gameId and by levelId, never mixes game-wide and level entries, uses the registered strategy or the default, and applies the limit after ranking.
 - HTTP checks (400, 401, empty list) are verified when the controller is wired.
+- A `limit` of 1 and of 100 is accepted, and 0 and 101 are rejected (BR-102-9). A `levelId` for Lines or Merge is rejected on submit and on read (BR-102-10).
+
+## Resolved questions (leaderboard wiring, 2026-12-02)
+
+- **Score `id`:** the submit response drops it; `ScoreEntry` and `ScoreRepository.add` are unchanged.
+- **`displayName`:** the controller adds it after ranking, from the `PlayerNames` read port; the domain does not change.
+- **`limit`:** clients may set it, from 1 to 100 (BR-102-9).
+- **`levelId` on a game without levels:** rejected (BR-102-10).
 
 ## Open questions
 
-- The contract's `ScoreEntryResponseDto` exposes an `id` (uuid) that the v6.3 `ScoreEntry` does not have. Decide whether the adapter returns the database id or the DTO drops it.
-- `displayName` is added to `RankedEntry` by the adapter or the controller, not by the domain.
-- `limit` is not yet part of `LeaderboardQueryDto`. Decide whether clients may set it and its maximum.
-- Should a `levelId` be rejected for a game without levels (Lines, Merge) or for a level that is not published?
+- Should a `levelId` that is not a published level be rejected?
