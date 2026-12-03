@@ -13,3 +13,10 @@ export function isSupportedGame(value: unknown): value is GameId {
     (SUPPORTED_GAMES as readonly string[]).includes(value)
   );
 }
+
+/** Games played in levels; only these take a `levelId` (UC-102 BR-102-10). */
+export const LEVEL_BASED_GAMES: readonly GameId[] = ['hexa-sort'];
+
+export function hasLevels(gameId: GameId): boolean {
+  return LEVEL_BASED_GAMES.includes(gameId);
+}
