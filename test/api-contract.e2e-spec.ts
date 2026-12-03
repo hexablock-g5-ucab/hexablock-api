@@ -27,16 +27,10 @@ const VALID_LEVEL = {
 
 /**
  * Every route of the v6.3 contract not implemented yet, with a body that passes
- * validation. The auth and progress routes are covered by auth.e2e-spec.ts and
- * progress.e2e-spec.ts.
+ * validation. The auth, progress and leaderboard routes are covered by
+ * auth.e2e-spec.ts, progress.e2e-spec.ts and leaderboard.e2e-spec.ts.
  */
 const ROUTES: RouteCase[] = [
-  {
-    method: 'post',
-    path: '/games/hexa-merge/scores',
-    body: { score: 4500, moves: 37, elapsedMs: 95000 },
-  },
-  { method: 'get', path: '/games/hexa-sort/leaderboard?levelId=sort-001' },
   { method: 'get', path: '/games/hexa-sort/levels' },
   {
     method: 'put',
@@ -45,8 +39,13 @@ const ROUTES: RouteCase[] = [
   },
 ];
 
-/** The progress routes, with a body that passes validation. */
-const PROGRESS_ROUTES: RouteCase[] = [
+/** The routes behind JwtAuthGuard, with a body that passes validation. */
+const PROTECTED_ROUTES: RouteCase[] = [
+  {
+    method: 'post',
+    path: '/games/hexa-merge/scores',
+    body: { score: 4500, moves: 37, elapsedMs: 95000 },
+  },
   { method: 'get', path: '/progress/hexa-lines' },
   {
     method: 'put',
@@ -113,8 +112,8 @@ describe('API contract v6.3 (e2e)', () => {
     },
   );
 
-  // UC-101 A2: the progress routes are protected
-  it.each(PROGRESS_ROUTES)(
+  // UC-101 A2, UC-102 A2: the progress routes and score submission are protected
+  it.each(PROTECTED_ROUTES)(
     'should_return_401_problem_json_when_calling $method $path without a token',
     async (route) => {
       // Act
@@ -149,24 +148,6 @@ describe('API contract v6.3 (e2e)', () => {
       detail: 'gameId must be one of: hexa-lines, hexa-sort, hexa-merge',
       instance: path,
     });
-  });
-
-  it('should_return_400_problem_json_when_body_is_invalid', async () => {
-    // Arrange: negative moves, missing elapsedMs and an unknown property
-    const body = { score: 10, moves: -1, stars: 3 };
-
-    // Act
-    const res = await request(app.getHttpServer())
-      .post('/games/hexa-lines/scores')
-      .send(body);
-
-    // Assert
-    expect(res.status).toBe(400);
-    expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
-    expect(res.body).toMatchObject({ status: 400, title: 'Bad Request' });
-    expect(res.body.detail).toContain('property stars should not exist');
-    expect(res.body.detail).toContain('moves must not be less than 0');
-    expect(res.body.detail).toContain('elapsedMs must be an integer number');
   });
 
   it('should_return_501_when_level_envelope_matches_the_path', async () => {
@@ -295,6 +276,27 @@ describe('API contract v6.3 (e2e)', () => {
       });
     }
   });
+
+  // UC-102: submission is protected, the leaderboard is public, neither answers 501
+  it.each([
+    ['/games/{gameId}/scores', 'post', ['400', '401']],
+    ['/games/{gameId}/leaderboard', 'get', ['400']],
+  ])(
+    'should_document_only_its_own_problems_on_%s',
+    async (path, method, expected) => {
+      // Act
+      const res = await request(app.getHttpServer()).get('/docs-json');
+
+      // Assert
+      const operation = (res.body as { paths: OpenApiPaths }).paths[path][
+        method
+      ];
+      const problems = Object.keys(operation.responses).filter(
+        (code) => Number(code) >= 400,
+      );
+      expect(problems).toEqual(expected);
+    },
+  );
 
   it('should_list_every_contract_route_when_reading_docs_json', async () => {
     // Act

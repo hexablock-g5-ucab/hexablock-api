@@ -220,17 +220,5 @@ describe('GetLeaderboardUseCase', () => {
     expect(result[49]).toMatchObject({ rank: 50, userId: 'p1' });
   });
 
-  it.each([0, -1, 2.5, Number.NaN])(
-    'should_reject_the_query_when_limit_is_not_a_positive_integer (%s)',
-    async (limit) => {
-      // Arrange
-      const useCase = new GetLeaderboardUseCase(new InMemoryScoreRepository());
-
-      // Act
-      const run = useCase.execute({ gameId: 'hexa-sort', limit });
-
-      // Assert
-      await expect(run).rejects.toThrow(RangeError);
-    },
-  );
+  // The limit range (BR-102-9) is covered by leaderboard-rules.spec.ts.
 });

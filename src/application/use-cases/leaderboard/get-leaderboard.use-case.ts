@@ -1,23 +1,29 @@
-import type { GameId } from '../../../domain/games/supported-games';
+import { type GameId, hasLevels } from '../../../domain/games/supported-games';
 import { BestScoreRanking } from '../../../domain/leaderboard/best-score-ranking';
 import type { RankedEntry } from '../../../domain/leaderboard/ranked-entry';
 import type { IRankingStrategy } from '../../../domain/leaderboard/ranking-strategy';
+import { GameWithoutLevelsError } from '../../errors/game-without-levels.error';
+import { InvalidLeaderboardLimitError } from '../../errors/invalid-leaderboard-limit.error';
 import type { ScoreRepository } from '../../ports/score-repository.port';
 import type { UseCase } from '../use-case';
 
 export const DEFAULT_LEADERBOARD_LIMIT = 50;
+export const MAX_LEADERBOARD_LIMIT = 100;
 
 export interface LeaderboardQuery {
   gameId: GameId;
-  /** Omit for the game-wide leaderboard. */
+  /** Omit for the game-wide leaderboard; only a level-based game has levels. */
   levelId?: string;
-  /** Positive integer; defaults to `DEFAULT_LEADERBOARD_LIMIT`. */
+  /** Integer from 1 to `MAX_LEADERBOARD_LIMIT`; defaults to `DEFAULT_LEADERBOARD_LIMIT`. */
   limit?: number;
 }
 
 /**
  * UC-102 read: ranks one gameId (and optionally one level) with the strategy
  * registered for that gameId, or `BestScoreRanking` when none is registered.
+ *
+ * @throws InvalidLeaderboardLimitError when the limit is out of range (BR-102-9).
+ * @throws GameWithoutLevelsError when a level of a game without levels is asked (BR-102-10).
  */
 export class GetLeaderboardUseCase implements UseCase<
   LeaderboardQuery,
@@ -34,8 +40,15 @@ export class GetLeaderboardUseCase implements UseCase<
 
   async execute(query: LeaderboardQuery): Promise<RankedEntry[]> {
     const limit = query.limit ?? DEFAULT_LEADERBOARD_LIMIT;
-    if (!Number.isInteger(limit) || limit < 1) {
-      throw new RangeError('limit must be a positive integer');
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > MAX_LEADERBOARD_LIMIT
+    ) {
+      throw new InvalidLeaderboardLimitError();
+    }
+    if (query.levelId !== undefined && !hasLevels(query.gameId)) {
+      throw new GameWithoutLevelsError();
     }
     const levelId = query.levelId ?? null;
 

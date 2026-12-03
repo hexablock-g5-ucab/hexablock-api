@@ -5,7 +5,7 @@ import { ProblemDetailsDto } from './problem-details.dto';
 import { PROBLEM_JSON } from './problem-details.filter';
 
 const DESCRIPTIONS: Record<number, string> = {
-  400: 'Invalid gameId, path parameter or body',
+  400: 'Invalid gameId, path parameter, query or body',
   401: 'Invalid credentials, or a missing, invalid or expired bearer token (sent with WWW-Authenticate: Bearer)',
   403: 'Authenticated user lacks the required role',
   409: 'Resource already exists',
