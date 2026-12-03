@@ -172,3 +172,41 @@ Levels part 2 (UC-103) · 2026-11-29: `PrismaLevelRepository` is added but not w
 ### Next recommended phase
 
 - Wire the leaderboard and levels routes, with `AdminGuard` after `JwtAuthGuard` on level publication.
+
+## Phase 07 — Leaderboard part 3: wiring (UC-102) · 2026-12-02
+
+### What changed
+
+- `POST /games/{gameId}/scores` works end to end behind `JwtAuthGuard` and `GET /games/{gameId}/leaderboard` is public, instead of both answering 501. The player comes from the token; the gameId goes through `GameIdPipe`.
+- `LeaderboardModule` binds `SCORE_REPOSITORY` to `PrismaScoreRepository` and the new `PLAYER_NAMES` port to `PrismaPlayerNames`, both on `PrismaService`; `CLOCK` to `SystemClock`; `BestScoreRanking` for each supported game; and wraps both use cases with `withLogging`.
+- A `limit` outside 1–100 (default 50) is a 400 `InvalidLeaderboardLimitError` instead of a 500 `RangeError` (BR-102-9). A `levelId` for Lines or Merge is a 400 `GameWithoutLevelsError` on submit and on read (BR-102-10).
+- The submit response no longer has `id` (D3); `score`, `moves` and `elapsedMs` above 2147483647 are a 400 (D6).
+- UC-102 resolves its open questions except whether an unpublished `levelId` is rejected.
+
+### Files touched
+
+- `src/modules/leaderboard.module.ts`, `src/interfaces/http/leaderboard`, `src/interfaces/http/filters/api-problem-responses.decorator.ts`
+- `src/application/use-cases/leaderboard`, `src/application/ports/player-names.port.ts`, `src/application/errors`, `src/domain/games/supported-games.ts`
+- `src/infrastructure/prisma/prisma-player-names.ts` and its spec
+- `test/leaderboard.e2e-spec.ts`, `test/api-contract.e2e-spec.ts`, `test/testing-api`, `test/mothers/score-entry.mother.ts`, `test/helpers`
+- `docs/specs/use-cases/UC-102-leaderboard.md`, `README.md`
+
+### Verification
+
+- lint, build, `tsc --noEmit`: passed
+- tests: 394 unit and 80 e2e passed; red runs and the mutation check (37 of 37 killed) in [AI-021](ai-log/AI-021.md)
+- manual check: built app against the compose PostgreSQL (schema `leaderboard_wiring_manual`), 27 of 27 HTTP checks, see [AI-021](ai-log/AI-021.md)
+
+### New tests
+
+- Listed in [AI-021](ai-log/AI-021.md).
+
+### Limitations
+
+- No automated test runs the leaderboard routes against PostgreSQL, pending the professor's answer on integration tests.
+- The app team must drop `id` from its score submission model.
+- The class diagram does not show `PlayerNames`, `PrismaPlayerNames`, the two new errors, `LEVEL_BASED_GAMES` or `hasLevels` yet; Sebastián adds them.
+
+### Next recommended phase
+
+- Wire the levels routes, with `AdminGuard` after `JwtAuthGuard` on level publication.
