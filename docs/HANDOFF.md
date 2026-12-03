@@ -210,3 +210,44 @@ Levels part 2 (UC-103) · 2026-11-29: `PrismaLevelRepository` is added but not w
 ### Next recommended phase
 
 - Wire the levels routes, with `AdminGuard` after `JwtAuthGuard` on level publication.
+
+## Phase 08 — Levels part 3: wiring (UC-103) · 2026-12-02
+
+### What changed
+
+- `GET /games/{gameId}/levels` is public and `PUT /games/{gameId}/levels/{levelId}` works for admins only, behind `JwtAuthGuard` and the new `AdminGuard` (403 for a player), instead of both answering 501.
+- `LevelsModule` binds `LEVEL_REPOSITORY` to `PrismaLevelRepository` on `PrismaService`, registers the Sort spec validator through `levelSpecValidators`, which refuses to start unless the validators match `hasLevels`, and wraps both use cases with `withLogging`.
+- The four level errors are `invalid_input` domain errors: Lines, Merge, `schemaVersion` 2, a bad board or spec are a 400 instead of a 500.
+- Sort `colors` are tile colours listed once, a colours goal only requires listed colours, `seed` is a safe integer and `order` is at most 2147483647.
+- PUT answers 200 on create and update and is idempotent (D3). A level without difficulty is read without the field.
+- `scripts/levels/publish-levels.ts` publishes level files through the API with an admin token; the README documents the one-off SQL promotion of the first admin (D1, D2).
+
+### Files touched
+
+- `src/modules/levels.module.ts`, `src/interfaces/http/levels`, `src/interfaces/http/auth/admin.guard.ts`, `src/interfaces/http/filters/api-problem-responses.decorator.ts`
+- `src/domain/levels`, `src/application/errors`, `src/application/use-cases/levels/level-use-case.tokens.ts`
+- `scripts/levels/publish-levels.ts`
+- `test/levels.e2e-spec.ts`, `test/api-contract.e2e-spec.ts`, `test/testing-api`, `test/mothers`, `test/helpers/fake-level-spec-validator.ts`
+- `docs/specs/use-cases/UC-103-levels.md`, `README.md`
+
+### Verification
+
+- lint, build, `tsc --noEmit`: passed
+- tests: 428 unit and 101 e2e passed; red runs and the mutation check (30 of 30 killed) in [AI-022](ai-log/AI-022.md)
+- manual check: built app against the compose PostgreSQL (schema `levels_wiring_manual`), 24 of 24 checks, including `publish-levels.ts` on the app's 10 Sort levels, see [AI-022](ai-log/AI-022.md)
+
+### New tests
+
+- Listed in [AI-022](ai-log/AI-022.md).
+
+### Limitations
+
+- No automated test runs the level routes against PostgreSQL, pending the professor's answer on integration tests.
+- The role is a token claim: a promoted admin logs in again, and a demoted admin keeps publishing until the token expires.
+- The shared `level.schema.json` does not yet say that colours are unique tile colours; the change goes to both repositories together.
+- The class diagram does not show `SORT_TILE_COLORS`, `levelSpecValidators`, the level tokens or the level errors as `DomainError` yet; Sebastián adds them.
+
+### Next recommended phase
+
+- Production: register the admin, promote it in Neon, log in again and run `publish-levels.ts` (README, "Admin account and level catalogue").
+- The two-repository schema follow-up, and the Testing API migration of the older level specs with the `UC-103` prefix.
