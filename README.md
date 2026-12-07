@@ -23,7 +23,7 @@ On macOS or Linux use `cp .env.example .env` for the first step. The API reads `
 
 ## Architecture and class model
 
-Application code defines use cases and repository ports. Nest modules wire controllers, credential adapters and Prisma repositories. Adapters translate persistence rows and HTTP DTOs at the boundary.
+Domain entities and policies have zero framework dependencies. Application code defines use cases, ports and aspects. Nest modules wire controllers, credential adapters and Prisma repositories, while interface adapters translate persistence rows and HTTP DTOs at the boundary. [Layer-boundary tests](test/architecture/layer-boundaries.spec.ts) reject outward imports and confine `@prisma/client` to `src/infrastructure/prisma/`.
 
 ![Backend layers and inward dependencies](docs/diagrams/clean-architecture.png)
 
@@ -41,23 +41,61 @@ Download the HTML from GitHub and open it locally to search classes, inspect mem
 
 The [client engine](https://github.com/hexablock-g5-ucab/hexablock-app) owns game rules. The server keys progress and rankings by game ID, with an optional level filter for Sort. A [level envelope](schemas/level.schema.json) carries schemaVersion, gameId, levelId, order, board and game-specific spec. The existing schema also recognizes historical Fit definitions. Sort is the assessed level catalogue.
 
-| Planned feature | HTTP contract |
+| Feature | HTTP contract |
 | --- | --- |
-| Accounts (implemented) | POST /auth/register, POST /auth/login, GET /me with `Authorization: Bearer <token>` |
-| Personal progress (implemented) | GET and PUT /progress/{gameId} for the authenticated player |
-| Scores and rankings (implemented) | POST /games/{gameId}/scores for the authenticated player, public GET /games/{gameId}/leaderboard with optional levelId and limit |
-| Sort level catalogue (implemented) | Public GET /games/{gameId}/levels, admin-only PUT /games/{gameId}/levels/{levelId} |
-| API exploration | Swagger UI at /docs |
+| Accounts | `POST /auth/register`, `POST /auth/login`, `GET /me` with `Authorization: Bearer <token>` |
+| Personal progress | `GET` and `PUT /progress/{gameId}` for the authenticated player |
+| Scores and rankings | `POST /games/{gameId}/scores` for the authenticated player, public `GET /games/{gameId}/leaderboard` with optional `levelId` and `limit` |
+| Sort level catalogue | Public `GET /games/{gameId}/levels`, admin-only `PUT /games/{gameId}/levels/{levelId}` |
+| API exploration & health | Swagger UI at `/docs`, liveness probe at `GET /health` |
 
 Progress sync keeps the best score and the union of completed levels, and merges each game's own JSON data with a per-game policy. Scores carry moves and elapsed time so each game can rank by its own strategy. A published Sort level must retain its board and spec through PostgreSQL. [Progress use case](docs/specs/use-cases/UC-101-sync-progress.md) · [Prisma model](prisma/schema.prisma)
 
 ## Design patterns, SOLID and AOP
 
-The [UseCase contract](src/application/use-cases/use-case.ts) and [logging decorator](src/application/aspects/logging.use-case.ts) exist. The decorator times its wrapped use case and propagates results and exceptions. Connecting it to game operations and moving its Nest logger behind a port remain implementation work.
+### Design patterns
 
-The model separates HTTP mapping from progress merging (SRP), registers level validators by game ID (OCP), preserves use-case behaviour through logging (LSP), splits repository ports by feature (ISP) and injects them into use cases (DIP). Add a code example and test for each principle as the corresponding feature lands.
+| Category | Pattern | Implementation | Role in the API |
+| --- | --- | --- | --- |
+| Creational | Factory / DI Registry | [withLogging](src/modules/with-logging.ts), [levelSpecValidators](src/modules/levels.module.ts), [PrismaModule](src/modules/prisma.module.ts) | Composes traced use cases, validates `gameId` registries at startup and shares one database client per process |
+| Creational | Builder & Object Mother (tests) | [LevelBuilder](test/helpers/level.builder.ts), [ScoreEntryBuilder](test/helpers/score-entry.builder.ts), [test/mothers/](test/mothers/) | Assembles valid domain envelopes and edge-case fixtures without coupling specs to constructors |
+| Structural | Decorator (AOP) | [LoggingUseCase](src/application/aspects/logging.use-case.ts) | Wraps every `UseCase<I, O>` to record `started`, `succeeded` or `failed` and elapsed ms without touching business logic |
+| Structural | Adapter | [PrismaProgressRepository](src/infrastructure/prisma/prisma-progress.repository.ts), [PrismaScoreRepository](src/infrastructure/prisma/prisma-score.repository.ts), [PrismaLevelRepository](src/infrastructure/prisma/prisma-level.repository.ts), [PrismaUserRepository](src/infrastructure/prisma/prisma-user.repository.ts), [BcryptPasswordHasher](src/infrastructure/security/bcrypt-password-hasher.ts), [JwtTokenService](src/infrastructure/security/jwt-token.service.ts), [NestLogAdapter](src/infrastructure/logging/nest-log.adapter.ts), [SystemClock](src/infrastructure/clock/system-clock.ts) | Adapts Prisma, bcrypt, JWT, Nest logging and the system clock to application ports |
+| Behavioral | Strategy | [IRankingStrategy](src/domain/leaderboard/ranking-strategy.ts) ([BestScoreRanking](src/domain/leaderboard/best-score-ranking.ts)), [IProgressMergePolicy](src/domain/progress/progress-merge-policy.ts) ([KeepLatestDataPolicy](src/domain/progress/keep-latest-data.policy.ts)), [ILevelSpecValidator](src/domain/levels/level-spec-validator.ts) ([SortLevelSpecValidator](src/domain/levels/sort-level-spec.validator.ts)) | Selects ranking order, JSON progress merging and level-spec validation per `gameId` without conditionals in use cases |
 
-When composing a traced use case, pass its operation, fixed name and a `NestLogAdapter` to `LoggingUseCase`. The port records operation, outcome and elapsed milliseconds.
+### SOLID principles
+
+| Principle | Concrete code example | Verification |
+| --- | --- | --- |
+| **SRP** | [ProgressController](src/interfaces/http/progress/progress.controller.ts) maps HTTP DTOs while [GameProgress.mergeMonotonic](src/domain/progress/game-progress.ts) owns monotonic score and level-union merging; [ProblemDetailsFilter](src/interfaces/http/filters/problem-details.filter.ts) owns RFC 9457 error formatting | [game-progress.spec.ts](src/domain/progress/game-progress.spec.ts) and [problem-details.filter.spec.ts](src/interfaces/http/filters/problem-details.filter.spec.ts) evolve independently |
+| **OCP** | [SyncProgressUseCase](src/application/use-cases/progress/sync-progress.use-case.ts), [GetLeaderboardUseCase](src/application/use-cases/leaderboard/get-leaderboard.use-case.ts) and [UpsertLevelUseCase](src/application/use-cases/levels/upsert-level.use-case.ts) dispatch to `ReadonlyMap<GameId, Strategy>` registries | Adding a variant registers a new policy/validator in its module without modifying existing use cases ([levels.module.spec.ts](src/modules/levels.module.spec.ts)) |
+| **LSP** | [LoggingUseCase](src/application/aspects/logging.use-case.ts) and every business operation satisfy [UseCase<I, O>](src/application/use-cases/use-case.ts), preserving return values and rethrowing domain errors unchanged | Controllers depend only on `UseCase` tokens; [logging.use-case.spec.ts](src/application/aspects/logging.use-case.spec.ts) verifies transparent forwarding and diagnostic fault isolation |
+| **ISP** | Narrow ports split capabilities by consumer: [UserRepository](src/application/ports/user-repository.port.ts), [PlayerNames](src/application/ports/player-names.port.ts), [PasswordHasher](src/application/ports/password-hasher.port.ts), [TokenService](src/application/ports/token-service.port.ts), [Clock](src/application/ports/clock.port.ts) and [LogPort](src/application/ports/log.port.ts) | `GetLeaderboardUseCase` depends on read-only `PlayerNames` rather than user credential persistence |
+| **DIP** | Use cases import only `src/domain` and `src/application/ports`, receiving adapters via `Symbol` tokens in `src/modules/` | [layer-boundaries.spec.ts](test/architecture/layer-boundaries.spec.ts) scans `src/domain` and `src/application` for framework or outward imports |
+
+```ts
+// OCP + DIP: GetLevelsUseCase and UpsertLevelUseCase validate any level-based game via injected strategies.
+export function validatorFor(
+  validators: LevelSpecValidators,
+  gameId: GameId,
+): ILevelSpecValidator {
+  const validator = validators.get(gameId);
+  if (validator === undefined) throw new UnsupportedLevelGameError();
+  return validator;
+}
+```
+
+### Aspect-oriented logging (NFR-006)
+
+Every HTTP-exposed operation implements [UseCase<I, O>](src/application/use-cases/use-case.ts) and is decorated once at module wiring through [withLogging](src/modules/with-logging.ts):
+
+```ts
+provide: SYNC_PROGRESS_USE_CASE,
+useFactory: (repo: ProgressRepository, policies: ProgressMergePolicies) =>
+  withLogging(new SyncProgressUseCase(repo, policies), 'SyncProgressUseCase'),
+```
+
+[LoggingUseCase](src/application/aspects/logging.use-case.ts) records `started`, `succeeded` or `failed` and elapsed milliseconds through [LogPort](src/application/ports/log.port.ts) ([NestLogAdapter](src/infrastructure/logging/nest-log.adapter.ts)) without AOP libraries. Fixed operation names keep credentials, tokens, emails and payloads out of logs, and logger failures are swallowed so diagnostics never alter business outcomes.
 
 ## Running tests
 
@@ -68,7 +106,7 @@ npm run test:e2e
 npm run build
 ```
 
-[CI](.github/workflows/ci.yml) starts PostgreSQL. The starter HTTP test calls the root route. Database-backed tests should cover repeated progress updates, isolation by user and game, authorization for level updates and level publication.
+[CI](.github/workflows/ci.yml) runs commitlint, oxlint, unit tests, e2e suites ([contract](test/api-contract.e2e-spec.ts), [auth](test/auth.e2e-spec.ts), [progress](test/progress.e2e-spec.ts), [leaderboard](test/leaderboard.e2e-spec.ts), [levels](test/levels.e2e-spec.ts), [health](test/health.e2e-spec.ts)) and the TypeScript build.
 
 ### Testing
 
