@@ -47,7 +47,7 @@ The [client engine](https://github.com/hexablock-g5-ucab/hexablock-app) owns gam
 | Personal progress | `GET` and `PUT /progress/{gameId}` for the authenticated player |
 | Scores and rankings | `POST /games/{gameId}/scores` for the authenticated player, public `GET /games/{gameId}/leaderboard` with optional `levelId` and `limit` |
 | Sort level catalogue | Public `GET /games/{gameId}/levels`, admin-only `PUT /games/{gameId}/levels/{levelId}` |
-| API exploration & health | Swagger UI at `/docs`, liveness probe at `GET /health` |
+| API exploration & health | Swagger UI at `/docs` ([live deployment](https://hexablock-api-production.up.railway.app/docs)), liveness probe at `GET /health` |
 
 Progress sync keeps the best score and the union of completed levels, and merges each game's own JSON data with a per-game policy. Scores carry moves and elapsed time so each game can rank by its own strategy. A published Sort level must retain its board and spec through PostgreSQL. [Progress use case](docs/specs/use-cases/UC-101-sync-progress.md) · [Prisma model](prisma/schema.prisma)
 
@@ -106,7 +106,7 @@ npm run test:e2e
 npm run build
 ```
 
-[CI](.github/workflows/ci.yml) runs commitlint, oxlint, unit tests, e2e suites ([contract](test/api-contract.e2e-spec.ts), [auth](test/auth.e2e-spec.ts), [progress](test/progress.e2e-spec.ts), [leaderboard](test/leaderboard.e2e-spec.ts), [levels](test/levels.e2e-spec.ts), [health](test/health.e2e-spec.ts)) and the TypeScript build.
+[CI](.github/workflows/ci.yml) runs commitlint, oxlint, unit tests, e2e suites ([contract](test/api-contract.e2e-spec.ts), [auth](test/auth.e2e-spec.ts), [progress](test/progress.e2e-spec.ts), [leaderboard](test/leaderboard.e2e-spec.ts), [levels](test/levels.e2e-spec.ts), [health](test/health.e2e-spec.ts), [root](test/root.e2e-spec.ts)) and the TypeScript build.
 
 ### Testing
 

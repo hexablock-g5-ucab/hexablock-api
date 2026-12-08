@@ -65,7 +65,7 @@ Record additional tools when they are actually used. If the interface does not i
 
 ### Approximate share of AI-assisted code
 
-Excluding generated Prisma clients, migrations, lockfiles and markdown documentation, `src/` contains **96 product TypeScript files (~3,781 lines)** and **88 unit, architecture and HTTP e2e test files (~10,261 lines)**. Aggregating the recorded PR attributions (`AI-005` through `AI-022`), **~95–98% of the committed TypeScript lines** were drafted with AI assistance under human-authored use-case contracts (`UC-101`–`UC-104`), explicit architectural rules (`AGENTS.md`, `harness/rules/`) and phase-gated human decisions (`D1`–`Dn` in each log entry). Every architectural boundary, schema version, security constraint and HTTP wire contract was specified and approved by the team before code generation.
+Excluding generated Prisma clients, migrations, lockfiles and markdown documentation, `src/` contains **96 product TypeScript files (~3,777 lines)** and **87 unit, architecture and HTTP e2e test files (~10,253 lines)**. Aggregating the recorded PR attributions (`AI-005` through `AI-024`), **~95–98% of the committed TypeScript lines** were drafted with AI assistance under human-authored use-case contracts (`UC-101`–`UC-104`), explicit architectural rules (`AGENTS.md`, `harness/rules/`) and phase-gated human decisions (`D1`–`Dn` in each log entry). Every architectural boundary, schema version, security constraint and HTTP wire contract was specified and approved by the team before code generation.
 
 ### Suboptimal or incorrect AI outputs and how we detected and fixed them
 
