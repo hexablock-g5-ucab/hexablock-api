@@ -1,6 +1,6 @@
 # API class model
 
-The four-layer design covers 47 classes and 70 relationships. Yellow identifies domain classes, purple application, green interfaces and blue infrastructure.
+The [README](../../README.md#architecture-and-class-model) shows the preview, the class and relationship counts and the colour key.
 
 [Interactive HTML](class-diagram-api.html) · [Vector PDF](class-diagram-api.pdf)
 
@@ -39,5 +39,11 @@ Download the HTML from GitHub and open it locally to search classes, inspect mem
 **Validation and logging**
 - Game IDs are validated on the progress, score and ranking routes. Level routes also require a registered level-based variant.
 - `LoggingUseCase` wraps a use case and receives a logger port. Inputs with credentials or personal data stay out of the logs.
+
+## Model scope and evolution from v6.3
+
+- **Complete boundary coverage:** draws all 6 HTTP controllers (`Auth`, `Progress`, `Leaderboard`, `Levels`, `Root` redirecting `/` to `/docs`, and `Health` providing a database-free `/health` probe), all 9 use cases, all 8 application ports (including `Clock` for deterministic timestamps and `PlayerNames` so leaderboard display-name resolution stays decoupled from `ScoreRepository`), and all 9 infrastructure adapters (`SystemClock` and `PrismaPlayerNames` tagged as `Adapter`).
+- **Code-to-diagram fidelity:** `GameProgress` carries `userId` and `gameId` and aggregates `LevelProgress` (`levelId`, `bestScore`, `completedAt`, `completed`, `data`), and `LoggingUseCase` matches `src/application/aspects/logging.use-case.ts` (`-inner`, `-name`, `-logger: LogPort`).
+- **Intentional omissions:** Swagger HTTP `*Dto` classes, TypeScript `*Input`/`*Props` parameter interfaces, concrete `DomainError` subclasses mapped by `ProblemDetailsFilter`, and per-feature NestJS `*Module` classes grouped under `FeatureModules`.
 
 The standalone HTML is the editable source. Export its full SVG canvas with every relationship enabled to a single vector PDF page, append the relationship index, and export page one as SVG for the README preview.

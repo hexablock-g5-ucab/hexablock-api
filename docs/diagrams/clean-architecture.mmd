@@ -1,24 +1,33 @@
+---
+title: Blue: Frameworks and drivers · Green: Interface adapters · Purple: Application · Yellow: Domain
+---
 flowchart TB
   subgraph L4["4 · Frameworks and drivers"]
-    direction TB
-    FW["Nest modules · PostgreSQL · Prisma client"]
-    subgraph L3["3 · Interface adapters"]
-      AD["HTTP controllers · Prisma repositories · password/JWT adapters"]
-      subgraph L2["2 · Application"]
-        UC["SyncProgressUseCase · UpsertLevelUseCase"]
-        PORT["ProgressRepository · LevelRepository"]
-        subgraph L1["1 · Entities"]
-          E["GameProgress · LevelDefinition · ranking policy"]
-        end
-      end
-    end
+    FW["NestJS modules · Express · Swagger"]
+    DATA["PostgreSQL · Prisma client · bcrypt · JWT"]
   end
+  subgraph L3["3 · Interface adapters"]
+    HTTP["Root · auth · progress · scores, ranking and levels HTTP controllers"]
+    FILTER["Game ID validation · guards · RFC 9457 problem details"]
+    AD["Prisma stores and player names · SystemClock · security · log adapter"]
+  end
+  subgraph L2["2 · Application"]
+    UC["Account · progress · score, ranking and level use cases"]
+    LOG["UseCase‹I, O› · LoggingUseCase"]
+    PORT["Ports: repositories · Clock · PlayerNames · password · token · LogPort"]
+  end
+  subgraph L1["1 · Entities and domain"]
+    ENT["User · GameProgress · LevelProgress · ScoreEntry · LevelDefinition"]
+    POLICY["Progress merge · game ranking · level validation policies"]
+  end
+  FW --> HTTP
+  FW --> FILTER
   FW -->|wires| AD
-  AD -->|calls| UC
+  HTTP --> UC
   AD -. implements .-> PORT
-  UC -->|uses| PORT
-  UC --> E
-  style L4 fill:#e9f1fa,stroke:#416890
-  style L3 fill:#e2f3ea,stroke:#36724f
-  style L2 fill:#fff4d8,stroke:#8c7028
-  style L1 fill:#f9e6df,stroke:#8e5144
+  UC --> ENT
+  UC --> POLICY
+  style L4 fill:#cfe5fa,stroke:#477caa
+  style L3 fill:#ccebd9,stroke:#39805c
+  style L2 fill:#e8d9fa,stroke:#8658ab
+  style L1 fill:#ffe8a0,stroke:#977116

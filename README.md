@@ -27,15 +27,15 @@ Domain entities and policies have zero framework dependencies. Application code 
 
 ![Backend layers and inward dependencies](docs/diagrams/clean-architecture.png)
 
+**Layer colors.** Blue for frameworks and drivers, green for interface adapters, purple for application, and yellow for the domain.
+
 [Editable source](docs/diagrams/clean-architecture.mmd)
 
-The four-layer design covers 47 classes and 70 relationships. Yellow identifies domain classes, purple application, green interfaces and blue infrastructure.
+The four-layer design covers 53 classes and 83 relationships. Yellow identifies domain classes, purple application, green interfaces and blue infrastructure.
 
 [![Complete layered class diagram. Open the vector PDF](docs/diagrams/class-diagram-api-preview.svg)](docs/diagrams/class-diagram-api.pdf)
 
 **[Open the complete class diagram (PDF)](docs/diagrams/class-diagram-api.pdf)** · [Interactive HTML](docs/diagrams/class-diagram-api.html) · [Model guide](docs/diagrams/README.md)
-
-Download the HTML from GitHub and open it locally to search classes, inspect members and follow relationships. The first PDF page contains the whole model; the following pages index relationships by source class.
 
 ## Generic engine and HTTP contract
 
@@ -58,10 +58,114 @@ Progress sync keeps the best score and the union of completed levels, and merges
 | Category | Pattern | Implementation | Role in the API |
 | --- | --- | --- | --- |
 | Creational | Factory / DI Registry | [withLogging](src/modules/with-logging.ts), [levelSpecValidators](src/modules/levels.module.ts), [PrismaModule](src/modules/prisma.module.ts) | Composes traced use cases, validates `gameId` registries at startup and shares one database client per process |
-| Creational | Builder & Object Mother (tests) | [LevelBuilder](test/helpers/level.builder.ts), [ScoreEntryBuilder](test/helpers/score-entry.builder.ts), [test/mothers/](test/mothers/) | Assembles valid domain envelopes and edge-case fixtures without coupling specs to constructors |
+| Creational | Builder & Object Mother (tests) | [aLevel](test/helpers/level.builder.ts), [aScoreEntry](test/helpers/score-entry.builder.ts), [test/mothers/](test/mothers/) | Assembles valid domain envelopes and edge-case fixtures without coupling specs to constructors |
 | Structural | Decorator (AOP) | [LoggingUseCase](src/application/aspects/logging.use-case.ts) | Wraps every `UseCase<I, O>` to record `started`, `succeeded` or `failed` and elapsed ms without touching business logic |
 | Structural | Adapter | [PrismaProgressRepository](src/infrastructure/prisma/prisma-progress.repository.ts), [PrismaScoreRepository](src/infrastructure/prisma/prisma-score.repository.ts), [PrismaLevelRepository](src/infrastructure/prisma/prisma-level.repository.ts), [PrismaUserRepository](src/infrastructure/prisma/prisma-user.repository.ts), [BcryptPasswordHasher](src/infrastructure/security/bcrypt-password-hasher.ts), [JwtTokenService](src/infrastructure/security/jwt-token.service.ts), [NestLogAdapter](src/infrastructure/logging/nest-log.adapter.ts), [SystemClock](src/infrastructure/clock/system-clock.ts) | Adapts Prisma, bcrypt, JWT, Nest logging and the system clock to application ports |
 | Behavioral | Strategy | [IRankingStrategy](src/domain/leaderboard/ranking-strategy.ts) ([BestScoreRanking](src/domain/leaderboard/best-score-ranking.ts)), [IProgressMergePolicy](src/domain/progress/progress-merge-policy.ts) ([KeepLatestDataPolicy](src/domain/progress/keep-latest-data.policy.ts)), [ILevelSpecValidator](src/domain/levels/level-spec-validator.ts) ([SortLevelSpecValidator](src/domain/levels/sort-level-spec.validator.ts)) | Selects ranking order, JSON progress merging and level-spec validation per `gameId` without conditionals in use cases |
+
+#### Pattern excerpts
+
+<details>
+<summary>Factory and DI registry</summary>
+
+```ts
+export function withLogging<I, O>(
+  useCase: UseCase<I, O>,
+  name: string,
+): UseCase<I, O> {
+  return new LoggingUseCase(useCase, name, new NestLogAdapter());
+}
+```
+
+[Source](src/modules/with-logging.ts)
+
+</details>
+
+<details>
+<summary>Builder</summary>
+
+```ts
+export function aLevel(
+  overrides: Partial<LevelDefinitionProps> = {},
+): LevelDefinition {
+  return LevelDefinition.create({
+    gameId: 'hexa-sort',
+    levelId: 'sort-001',
+    schemaVersion: 1,
+    version: 1,
+    order: 1,
+    difficulty: 'easy',
+    board: { shape: 'hexagon', radius: 3 },
+    spec: sortSpec(),
+    ...overrides,
+  });
+```
+
+[Source](test/helpers/level.builder.ts)
+
+</details>
+
+<details>
+<summary>Object Mother</summary>
+
+```ts
+static publishedSortLevel(): LevelDefinition {
+  return LevelDefinition.create({
+    gameId: 'hexa-sort',
+    levelId: 'sort-001',
+    schemaVersion: 1,
+    version: 1,
+    order: 1,
+    difficulty: 'easy',
+    board: { shape: 'hexagon', radius: 2 },
+    spec: {
+```
+
+[Source](test/mothers/level-definition.mother.ts)
+
+</details>
+
+<details>
+<summary>Decorator</summary>
+
+```ts
+export class LoggingUseCase<I, O> implements UseCase<I, O> {
+  constructor(
+    private readonly inner: UseCase<I, O>,
+    private readonly name: string,
+    private readonly logger: LogPort,
+  ) {}
+```
+
+[Source](src/application/aspects/logging.use-case.ts)
+
+</details>
+
+<details>
+<summary>Adapter</summary>
+
+```ts
+export class SystemClock implements Clock {
+  now(): Date {
+    return new Date();
+  }
+}
+```
+
+[Source](src/infrastructure/clock/system-clock.ts)
+
+</details>
+
+<details>
+<summary>Strategy</summary>
+
+```ts
+useFactory: () => levelSpecValidators([new SortLevelSpecValidator()]),
+```
+
+[Source](src/modules/levels.module.ts)
+
+</details>
 
 ### SOLID principles
 
