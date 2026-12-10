@@ -11,7 +11,7 @@ The `harness/` workflow is adapted from the reference repositories of Group 8 (g
 | Tool and model                                     | Recorded role                                                |
 | -------------------------------------------------- | ------------------------------------------------------------ |
 | Claude Opus 5.5 (as reported in AI-001 and AI-002) | Initial analysis, repository scaffold review, domain/application/adapter TDD implementation and manual PostgreSQL verification |
-| Claude Sonnet 5.5                                  | Assisted implementation, lockfile tooling and root Swagger redirect (AI-008, AI-015, AI-019, AI-024) |
+| Claude Sonnet 5.5                                  | Assisted implementation, lockfile tooling and root Swagger redirect, delivery documentation fixes (AI-008, AI-015, AI-019, AI-024, AI-026) |
 | OpenAI Codex, GPT-6                                | Class-model review, logging port isolation (AI-012), documentation and repository preparation |
 | Gemini (model not shown by the interface)          | Review of the v6.1–v6.3 class model (AI-004)                 |
 | Antigravity (Gemini 4 Carbon, Low)                 | Final README patterns/SOLID/AOP alignment and AI usage critical evaluation (AI-023) |
@@ -48,6 +48,7 @@ Record additional tools when they are actually used. If the interface does not i
 | [AI-023](docs/ai-log/AI-023.md) | 2026-12-07 | Release documentation | Antigravity (Gemini 4 Carbon, Low) | Align README Design Patterns, SOLID and AOP sections with the completed v6.3 implementation and close the critical AI evaluation | README.md, AI_USAGE.md, [PR #32](https://github.com/hexablock-g5-ucab/hexablock-api/pull/32) | N/A (documentation), reviewed by Sebastián |
 | [AI-024](docs/ai-log/AI-024.md) | 2026-12-07 | Cleanup (FR-019) | Claude Sonnet 5.5 | `GET /` redirects to the Swagger UI; NestJS starter controller, service and tests removed | src/interfaces/http/root, src/modules, test/, [PR #33](https://github.com/hexablock-g5-ucab/hexablock-api/pull/33) | 100 of ~20 product lines; Daniel reviewed the plan and changed the entry number and the README scope |
 | [AI-025](docs/ai-log/AI-025.md) | 2026-12-09 | Release documentation | OpenAI Codex (GPT-6); Antigravity (Gemini 4 Carbon, Medium) | Align the API class model (53 classes, 83 relationships) and Clean Architecture diagram 1:1 with `src/` (all 6 HTTP controllers, `Clock`/`SystemClock`, `PlayerNames`/`PrismaPlayerNames`, `LoggingUseCase` and `LevelProgress`), add GoF excerpts, deduplicate docs and regenerate SVG/PDF exports | README.md, docs/diagrams/, [PR #36](https://github.com/hexablock-g5-ucab/hexablock-api/pull/36) | N/A (documentation and diagrams), reviewed by Sebastián |
+| [AI-026](docs/ai-log/AI-026.md) | 2026-12-10 | Delivery documentation | Claude Sonnet 5.5 | Replace stale `05-api.mmd` references, describe the current `LogPort` wiring in the handoff, document `connect_timeout` for the Neon connection string | README.md, docs/HANDOFF.md, docs/specs/use-cases/UC-102-leaderboard.md, Pending: PR not opened yet | 100 of ~12 documentation lines; Daniel reviewed the plan and the diff and corrected the AI log entry |
 
 ## Entry template (copy to `docs/ai-log/AI-xxx.md`)
 
