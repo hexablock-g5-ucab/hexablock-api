@@ -42,7 +42,7 @@ Download the HTML from GitHub and open it locally to search classes, inspect mem
 
 ## Model scope and evolution from v6.3
 
-- **Complete boundary coverage:** draws all 6 HTTP controllers (`Auth`, `Progress`, `Leaderboard`, `Levels`, `Root` redirecting `/` to `/docs`, and `Health` providing a database-free `/health` probe), all 9 use cases, all 8 application ports (including `Clock` for deterministic timestamps and `PlayerNames` so leaderboard display-name resolution stays decoupled from `ScoreRepository`), and all 9 infrastructure adapters (`SystemClock` and `PrismaPlayerNames` tagged as `Adapter`).
+- **Complete boundary coverage:** draws all 6 HTTP controllers (`Auth`, `Progress`, `Leaderboard`, `Levels`, `Root` redirecting `/` to `/docs`, and `Health` providing a database-free `/health` probe), all 9 use cases, all 9 application ports (including `Clock` for deterministic timestamps, `PlayerNames` so leaderboard display-name resolution stays decoupled from `ScoreRepository`, and `LogPort` for aspect logging), and all 9 infrastructure adapters (`SystemClock` and `PrismaPlayerNames` tagged as `Adapter`).
 - **Code-to-diagram fidelity:** `GameProgress` carries `userId` and `gameId` and aggregates `LevelProgress` (`levelId`, `bestScore`, `completedAt`, `completed`, `data`), and `LoggingUseCase` matches `src/application/aspects/logging.use-case.ts` (`-inner`, `-name`, `-logger: LogPort`).
 - **Intentional omissions:** Swagger HTTP `*Dto` classes, TypeScript `*Input`/`*Props` parameter interfaces, concrete `DomainError` subclasses mapped by `ProblemDetailsFilter`, and per-feature NestJS `*Module` classes grouped under `FeatureModules`.
 
