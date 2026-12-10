@@ -1,12 +1,12 @@
 # UC-102 — Submit a score and read the leaderboard of a game
 
-| Field               | Value                                                                                                                      |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Primary actor       | Client app (submits on behalf of a logged-in player; anyone may read)                                                      |
-| Goal                | Each player's best finished result for a gameId, or one of its levels, is visible in a ranking ordered by that game's rule |
-| Status              | Approved                                                                                                                   |
-| Linked requirements | FR-017, FR-020                                                                                                             |
-| Entities            | ScoreEntry, RankedEntry, IRankingStrategy, BestScoreRanking (class model v6.3, `docs/diagrams/05-api.mmd`)                 |
+| Field               | Value                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Primary actor       | Client app (submits on behalf of a logged-in player; anyone may read)                                                                |
+| Goal                | Each player's best finished result for a gameId, or one of its levels, is visible in a ranking ordered by that game's rule           |
+| Status              | Approved                                                                                                                             |
+| Linked requirements | FR-017, FR-020                                                                                                                       |
+| Entities            | ScoreEntry, RankedEntry, IRankingStrategy, BestScoreRanking (class model v6.3, [interactive HTML and PDF](../../diagrams/README.md)) |
 
 ## Preconditions
 

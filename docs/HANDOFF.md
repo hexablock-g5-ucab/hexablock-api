@@ -2,8 +2,7 @@
 
 ## Current design reference
 
-Use the [interactive model and PDF](diagrams/README.md) for UC-101. The design injects LogPort into LoggingUseCase. The current decorator constructs the Nest logger directly.
-
+Use the [interactive model and PDF](diagrams/README.md) for UC-101. `LoggingUseCase` receives a `LogPort` through its constructor, and `withLogging` in `src/modules/with-logging.ts` builds it with a `NestLogAdapter`.
 
 Snapshot of the real state of the repository so any teammate or agent can resume work.
 Updated in the PR that closes each phase (template: `harness/templates/handoff_update_template.md`).
@@ -63,7 +62,7 @@ Levels part 2 (UC-103) · 2026-11-29: `PrismaLevelRepository` is added but not w
 
 - `POST /auth/register`, `POST /auth/login` and `GET /me` work end to end instead of answering 501.
 - bcrypt (cost 12) with a dummy hash prepared at startup: an unknown email, a wrong password and an over-long password each cost one comparison.
-- JWT (HS256, pinned on verify) through `TokenService.sign` and the new `verify`; `JwtAuthGuard` uses the port, as drawn in `05-api.mmd`.
+- JWT (HS256, pinned on verify) through `TokenService.sign` and the new `verify`; `JwtAuthGuard` uses the port, as drawn in the [class model](diagrams/README.md) ([interactive HTML](diagrams/class-diagram-api.html), [PDF](diagrams/class-diagram-api.pdf)).
 - `PrismaUserRepository` maps rows field by field and turns `P2002` into `EmailAlreadyRegisteredError` (409).
 - `ProblemDetailsFilter` maps `DomainError` kinds to 400, 409, 401 and 404, and adds `WWW-Authenticate: Bearer` to every 401.
 - The login DTO rejects passwords over 72 UTF-8 bytes (UC-104 open question 1, resolved).
