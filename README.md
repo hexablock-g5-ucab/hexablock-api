@@ -222,13 +222,13 @@ The [testing rules](harness/rules/testing.md) are the single source for humans a
 
 The [Dockerfile](Dockerfile) runs on [Railway](https://railway.com), with a [Neon](https://neon.com) PostgreSQL database. Set the variables in the Railway dashboard and never commit their values.
 
-| Variable         | Required | Value                                                    |
-| ---------------- | -------- | -------------------------------------------------------- |
-| `DATABASE_URL`   | Yes      | Neon **direct** connection string with `sslmode=require` |
-| `JWT_SECRET`     | Yes      | Random string, at least 32 characters in production      |
-| `JWT_EXPIRES_IN` | No       | Token lifetime, default `1h`                             |
-| `PORT`           | No       | Default `3000`. Railway sets it, so leave it unset there |
-| `NODE_ENV`       | No       | The image sets `production`                              |
+| Variable         | Required | Value                                                                             |
+| ---------------- | -------- | --------------------------------------------------------------------------------- |
+| `DATABASE_URL`   | Yes      | Neon **direct** connection string with `sslmode=require` and `connect_timeout=30` |
+| `JWT_SECRET`     | Yes      | Random string, at least 32 characters in production                               |
+| `JWT_EXPIRES_IN` | No       | Token lifetime, default `1h`                                                      |
+| `PORT`           | No       | Default `3000`. Railway sets it, so leave it unset there                          |
+| `NODE_ENV`       | No       | The image sets `production`                                                       |
 
 The container checks these before migrating and the API checks them again at startup. Both stop with a message that names the variable, never its value. One way to generate a secret:
 
@@ -240,9 +240,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 1. Create a project in the Neon console and select **Connect** on its dashboard.
 2. Turn **Connection pooling** off and copy the connection string.
-3. Check that the host name has no `-pooler` suffix and that the query string includes `sslmode=require`.
+3. Check that the host name has no `-pooler` suffix and that the query string includes `sslmode=require` and `connect_timeout=30`.
 
 The direct connection is required because `prisma migrate deploy` uses the same `DATABASE_URL` as the API.
+
+Use this shape, with your own values: `postgresql://USER:PASSWORD@HOST/DB?sslmode=require&connect_timeout=30`. Neon's free tier suspends the database after a few minutes idle, and without `connect_timeout` the first request after that fails with "Can't reach database server" (a 500).
 
 ### Docker start sequence
 
