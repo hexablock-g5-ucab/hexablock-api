@@ -4,7 +4,7 @@
 ![Test suites](https://img.shields.io/badge/tests-Jest%20%7C%20Supertest-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-NestJS, Prisma and PostgreSQL form the backend for the [HexaBlock mobile client](https://github.com/hexablock-g5-ucab/hexablock-app). The target API manages accounts, progress, rankings and downloadable Sort levels.
+NestJS, Prisma and PostgreSQL form the backend for the [HexaBlock mobile client](https://github.com/hexablock-g5-ucab/hexablock-app). The API manages accounts, progress, rankings and downloadable Sort levels.
 
 **Development status.** Accounts work end to end: registration, log in with a JWT and `GET /me` ([UC-104](docs/specs/use-cases/UC-104-accounts.md)). Progress sync and read work end to end for the authenticated player ([UC-101](docs/specs/use-cases/UC-101-sync-progress.md)). Score submission (authenticated) and the public leaderboard work end to end ([UC-102](docs/specs/use-cases/UC-102-leaderboard.md)). The public level list and admin-only level publication work end to end ([UC-103](docs/specs/use-cases/UC-103-levels.md)). [Assessment scope](docs/specs/requirements.md)
 
@@ -13,13 +13,18 @@ NestJS, Prisma and PostgreSQL form the backend for the [HexaBlock mobile client]
 Use Node.js 24, npm and Docker with Compose. From the API checkout, copy the example environment file, set the local development values, then start the service. On PowerShell:
 
 ```powershell
+git clone https://github.com/hexablock-g5-ucab/hexablock-api.git
+cd hexablock-api
 Copy-Item .env.example .env
-npm install
+npm ci
 docker compose up -d db
+docker compose exec db pg_isready -U hexablock -d hexablock
+npx prisma generate
+npx prisma migrate deploy
 npm run start:dev
 ```
 
-On macOS or Linux use `cp .env.example .env` for the first step. The API reads `.env` at startup and stops if a [required variable](#deployment) is missing. The [local root route](http://localhost:3000/) redirects to the Swagger UI at `/docs`. CI and the Docker image install the exact versions in `package-lock.json` with `npm ci`, so commit the lockfile together with any dependency change.
+On macOS or Linux use `cp .env.example .env` to copy the file. If `pg_isready` reports that PostgreSQL is starting, repeat that check until it accepts connections before running the migration command. The sample `.env` matches the local Compose database. The API reads `.env` at startup and stops if a [required variable](#deployment) is missing. The [local root route](http://localhost:3000/) redirects to the Swagger UI at `/docs`. Commit the lockfile together with any dependency change.
 
 ## Architecture and class model
 
@@ -39,7 +44,7 @@ The four-layer design covers 53 classes and 83 relationships. Yellow identifies 
 
 ## Generic engine and HTTP contract
 
-The [client engine](https://github.com/hexablock-g5-ucab/hexablock-app) owns game rules. The server keys progress and rankings by game ID, with an optional level filter for Sort. A [level envelope](schemas/level.schema.json) carries schemaVersion, gameId, levelId, order, board and game-specific spec. The existing schema also recognizes historical Fit definitions. Sort is the assessed level catalogue.
+The mobile client owns the [generic engine and its type parameters](https://github.com/hexablock-g5-ucab/hexablock-app/blob/main/README.md#generic-engine--extensibility). This API serves `hexa-lines`, `hexa-sort` and `hexa-merge`. It keys progress and rankings by game ID, with a level filter for Sort. Sort is the assessed level catalogue. The [level envelope](schemas/level.schema.json) carries `schemaVersion`, `gameId`, `levelId`, `order`, `board` and a game-specific `spec`. See the [client extensibility guide](https://github.com/hexablock-g5-ucab/hexablock-app/blob/main/docs/EXTENSIBILITY.md) for the client and server changes needed for a new variant.
 
 | Feature | HTTP contract |
 | --- | --- |
@@ -50,6 +55,14 @@ The [client engine](https://github.com/hexablock-g5-ucab/hexablock-app) owns gam
 | API exploration & health | Swagger UI at `/docs` ([live deployment](https://hexablock-api-production.up.railway.app/docs)), liveness probe at `GET /health` |
 
 Progress sync keeps the best score and the union of completed levels, and merges each game's own JSON data with a per-game policy. Scores carry moves and elapsed time so each game can rank by its own strategy. A published Sort level must retain its board and spec through PostgreSQL. [Progress use case](docs/specs/use-cases/UC-101-sync-progress.md) · [Prisma model](prisma/schema.prisma)
+
+### Follow a score from HTTP to PostgreSQL
+
+1. `POST /games/{gameId}/scores` reaches [LeaderboardController](src/interfaces/http/leaderboard/leaderboard.controller.ts). The JWT supplies the player ID, and the route and body supply the game ID and score details.
+2. [SubmitScoreUseCase](src/application/use-cases/leaderboard/submit-score.use-case.ts) records the entry through the score repository port. [PrismaScoreRepository](src/infrastructure/prisma/prisma-score.repository.ts) writes it to PostgreSQL.
+3. A later `GET /games/{gameId}/leaderboard` reads the entries for the selected game and level. [BestScoreRanking](src/domain/leaderboard/best-score-ranking.ts) keeps each player's best entry. It sorts by higher score, fewer moves, shorter elapsed time, then earlier submission.
+
+To support a new game, add its ID to [SUPPORTED_GAMES](src/domain/games/supported-games.ts). Register a ranking or progress merge policy when it needs different behavior. For downloadable levels, also register the ID as level-based and supply a matching level-spec validator.
 
 ## Design patterns, SOLID and AOP
 
@@ -191,7 +204,7 @@ export function validatorFor(
 
 ### Aspect-oriented logging (NFR-006)
 
-Every HTTP-exposed operation implements [UseCase<I, O>](src/application/use-cases/use-case.ts) and is decorated once at module wiring through [withLogging](src/modules/with-logging.ts):
+The account, progress, score and level operations implement [UseCase<I, O>](src/application/use-cases/use-case.ts). Feature modules decorate them through [withLogging](src/modules/with-logging.ts).
 
 ```ts
 provide: SYNC_PROGRESS_USE_CASE,
@@ -203,6 +216,8 @@ useFactory: (repo: ProgressRepository, policies: ProgressMergePolicies) =>
 
 ## Running tests
 
+The Jest HTTP suites replace the persistence adapters they use. For a smoke test against PostgreSQL, start the local database and apply the migrations as shown in [Getting started](#getting-started), then register a local test account and submit a score through Swagger.
+
 ```sh
 npm run lint
 npm test
@@ -210,7 +225,7 @@ npm run test:e2e
 npm run build
 ```
 
-[CI](.github/workflows/ci.yml) runs commitlint, oxlint, unit tests, e2e suites ([contract](test/api-contract.e2e-spec.ts), [auth](test/auth.e2e-spec.ts), [progress](test/progress.e2e-spec.ts), [leaderboard](test/leaderboard.e2e-spec.ts), [levels](test/levels.e2e-spec.ts), [health](test/health.e2e-spec.ts), [root](test/root.e2e-spec.ts)) and the TypeScript build.
+[CI](.github/workflows/ci.yml) runs oxlint, unit tests, PostgreSQL migrations, end-to-end suites ([contract](test/api-contract.e2e-spec.ts), [auth](test/auth.e2e-spec.ts), [progress](test/progress.e2e-spec.ts), [leaderboard](test/leaderboard.e2e-spec.ts), [levels](test/levels.e2e-spec.ts), [health](test/health.e2e-spec.ts), [root](test/root.e2e-spec.ts)) and the TypeScript build. [Commitlint](.github/workflows/commitlint.yml) runs in a separate workflow.
 
 ### Testing
 
@@ -291,15 +306,23 @@ Registration always creates players. Only an admin can publish levels, so one ac
 
 3. Log in again. The role travels inside the access token, so a token issued before the promotion still says `PLAYER`. A demoted admin keeps publishing until their token expires (`JWT_EXPIRES_IN`).
 
-The Sort levels live in the app repository (`assets/levels/sort`), their only source. To publish them, copy the `accessToken` from the admin's login into `HEXABLOCK_ADMIN_TOKEN` and run, from this repository:
+The canonical Sort level files live in the app repository under `app/assets/levels/sort`. To publish them, set the `HEXABLOCK_ADMIN_TOKEN` environment variable to the `accessToken` from the admin's login. With both repositories checked out side by side, run these commands from the API repository and replace `YOUR_API_DOMAIN` with the deployment's domain.
 
 ```sh
-npx ts-node --transpile-only scripts/levels/publish-levels.ts https://<api domain> ../hexablock-app/assets/levels/sort --dry-run
-npx ts-node --transpile-only scripts/levels/publish-levels.ts https://<api domain> ../hexablock-app/assets/levels/sort
+npx ts-node --transpile-only scripts/levels/publish-levels.ts https://YOUR_API_DOMAIN ../hexablock-app/app/assets/levels/sort --dry-run
+npx ts-node --transpile-only scripts/levels/publish-levels.ts https://YOUR_API_DOMAIN ../hexablock-app/app/assets/levels/sort
 ```
 
 The dry run only checks the files and sends nothing. The script sends one `PUT` per file and prints each level's status and `version`. It sends the token only over https, except to localhost, and never prints it. Publishing is idempotent: running it again with unchanged files keeps every version, and a changed file goes up by one version.
 
-## AI usage, contributing and license
+## AI usage
 
-Record assistance in [AI_USAGE.md](AI_USAGE.md). Follow [CONTRIBUTING.md](CONTRIBUTING.md) for English Conventional Commits and the PR workflow. [MIT license](LICENSE).
+[AI_USAGE.md](AI_USAGE.md) records the tools, tasks, team review and lessons learned. [AI-012](docs/ai-log/AI-012.md) is an example of moving the logging dependency behind an application port and checking that sensitive data stays out of logs.
+
+## Contributing
+
+Use English Conventional Commits, branch from `develop` and send a pull request to `develop` for CI and peer review. See the [contributing guide](CONTRIBUTING.md).
+
+## License
+
+Released under the [MIT License](LICENSE).
